@@ -144,12 +144,21 @@ desktop attempt transition subjected to thousands of fixed catch-up steps.
 
 # Scenery
 
-The 2D camera stays at Z=0 so the scenery lies inside its clipping planes.
-Backgrounds use Z=-200; ground layers use Z=80 through 83, above the background
-and world objects, in both menus and levels. Backgrounds use repeated panels with a 50-unit/s parallax
-scroll. The ground has separate color, gradient, repeating pattern and surface-line
-layers. Level scroll derives from simulation time, so it freezes on pause/death and
-restores consistently after a checkpoint. Menu scenery uses menu time.
+Gameplay uses the imported square background and 128-point ground tile. At 16:9
+the square spans about 607 native points with its bottom at the viewport bottom.
+The classic floor is 91 points above that edge. The background moves a tenth of
+the camera displacement and the ground moves with the level. Camera position
+also restores the scenery phase on a practice restart. Custom background files
+keep their own aspect ratio. The ceiling mirrors the ground in flight corridors.
+
+The tile carries the bevel and vertical brightness gradient. The level colour
+tints it once. Colour triggers interpolate their RGB and opacity linearly over
+their duration. Separate edge shadows span 0.7 tile widths on each side and a
+two-point line highlights the surface. The importer prepares the neutral shadow
+and line masks for Bevy's linear-light blending. Scale and layer placement were
+checked against the published [Stereo Madness frame](https://geometrydash.wiki.gg/wiki/File:StereoMadness.png).
+The [ground-layer reconstruction](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/GJGroundLayer.cpp)
+documents the tile anchoring and shadow opacity.
 
 Escape opens application exit confirmation only in the main menu. Cancel stays
 in the menu; another Escape dismisses the dialog. Enter or the Yes button saves progress and sends the

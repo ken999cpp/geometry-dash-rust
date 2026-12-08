@@ -216,11 +216,6 @@ impl ColorTween {
         } else {
             (self.elapsed / self.duration).clamp(0., 1.)
         } as f32;
-        let t = if t < 0.5 {
-            2. * t * t
-        } else {
-            1. - (-2. * t + 2.).powi(2) / 2.
-        };
         for i in 0..4 {
             self.current[i] = self.start[i] + (self.target[i] - self.start[i]) * t;
         }

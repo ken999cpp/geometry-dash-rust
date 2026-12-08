@@ -371,14 +371,12 @@ fn rebuild(
                     (sprite, depth::PATTERN)
                 }
                 Floor::Shadow { right } => {
-                    // One half of the soft line is a white-to-transparent horizontal ramp.
-                    let mut sprite = Sprite::from_image(server.load("ground/line.png"));
-                    sprite.rect = Some(Rect::new(400., 0., 800., 6.));
+                    let mut sprite = Sprite::from_image(server.load("ground/edge-shadow.png"));
                     sprite.flip_x = right;
                     (sprite, depth::PATTERN + 0.5)
                 }
                 Floor::Line => (
-                    Sprite::from_image(server.load("ground/line.png")),
+                    Sprite::from_image(server.load("ground/surface-line.png")),
                     depth::LINE,
                 ),
             };
@@ -798,23 +796,18 @@ fn animate(
                     let width = (GROUND_TILE_WIDTH * 0.7).min(view_width / 2.);
                     let side = if right { 1. } else { -1. };
                     let x = camera_pos.x + side * (view_width - width) / 2.;
-                    // The original multiplies the edge colour by 155/255 in sRGB.
-                    let alpha = (1. - Srgba::gamma_function(155. / 255.)) * ground_color.alpha();
                     (
                         x,
                         extent / 2.,
                         width,
                         extent,
-                        Color::BLACK.with_alpha(alpha),
+                        Color::WHITE.with_alpha(ground_color.alpha()),
                     )
                 }
-                Floor::Line => (
-                    camera_pos.x,
-                    0.,
-                    view_width + 10. * unit,
-                    1.5 * unit,
-                    Color::WHITE,
-                ),
+                Floor::Line => {
+                    let width = (444. * unit).min(view_width + 10. * unit);
+                    (camera_pos.x, 0.5 * unit, width, 2. * unit, Color::WHITE)
+                }
             };
             sprite.custom_size = Some(Vec2::new(width, height));
             sprite.color = color;
@@ -1376,7 +1369,10 @@ mod tests {
                 Projection::Orthographic(OrthographicProjection::default_2d()),
             ))
             .id();
-        app.world_mut().spawn(Window::default());
+        app.world_mut().spawn(Window {
+            resolution: (1280, 720).into(),
+            ..default()
+        });
         let menu = app
             .world_mut()
             .spawn((
@@ -1452,6 +1448,34 @@ mod tests {
             game.screen = Screen::Playing;
         }
         app.update();
+        // A 16:9 Stereo Madness capture shows a 607-point square background,
+        // a 128-point ground tile, and a surface 91 points above the bottom.
+        let unit = constants::GD_SCALE as f32;
+        let bg_size = app
+            .world()
+            .get::<Sprite>(background)
+            .unwrap()
+            .custom_size
+            .unwrap();
+        assert_eq!(bg_size.x, bg_size.y);
+        assert!((bg_size.y / unit - 607.).abs() < 0.5);
+        let floor_sprite = app.world().get::<Sprite>(floor).unwrap();
+        let tile_height = floor_sprite.custom_size.unwrap().y;
+        assert!((tile_height / unit - 128.).abs() < 0.01);
+        let surface = app.world().get::<Transform>(floor).unwrap().translation.y + tile_height / 2.;
+        let view_bottom = app.world().get::<Transform>(camera).unwrap().translation.y
+            - constants::VIEWPORT_HEIGHT as f32 / 2.;
+        assert!(((surface - view_bottom) / unit - 91.).abs() < 0.01);
+        let tint = app
+            .world()
+            .resource::<Game>()
+            .simulation
+            .as_ref()
+            .unwrap()
+            .state
+            .ground
+            .current;
+        assert_eq!(floor_sprite.color, rgba(tint));
         let camera_start = app.world().get::<Transform>(camera).unwrap().translation.x;
         let bg_start = app
             .world()

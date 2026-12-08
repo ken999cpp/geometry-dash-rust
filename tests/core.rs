@@ -812,6 +812,33 @@ fn checkpoint_removal_and_normal_restart() {
     assert_eq!(s.state.elapsed, 0.);
 }
 #[test]
+fn stereo_madness_colours_advance_linearly_from_blue_to_purple() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("levels/Stereo Madness.json");
+    let mut level = Level::load(&path).unwrap();
+    level.objects.retain(|o| o.kind == "trigger");
+    // Keep the run alive past the first quarter of the ten-second colour change.
+    level.objects.push(LevelObject::new("block", 8000., GROUND));
+    let mut sim = Simulation::new(level).unwrap();
+    let started = (0..240).any(|_| {
+        sim.tick(TickInput::default());
+        sim.state.background.current[0] > 40. / 255.
+    });
+    assert!(
+        started,
+        "the opening colour trigger should activate within one second"
+    );
+    for _ in 1..600 {
+        sim.tick(TickInput::default());
+    }
+    for (actual, expected) in [
+        (sim.state.background.current[0], 69.5),
+        (sim.state.ground.current[0], 24.),
+    ] {
+        assert!((actual * 255. - expected).abs() < 0.1);
+    }
+}
+
+#[test]
 fn color_transition_checkpoint_preserves_timeline() {
     let mut l = level();
     let mut o = LevelObject::new("trigger", 0., 0.);

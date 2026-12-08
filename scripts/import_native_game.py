@@ -73,6 +73,26 @@ def save(path, image):
     outputs[path] = [image.width/4, image.height/4]
 
 
+def ground_mask(name, output, size, shadow):
+    # Cocos blends these masks in display space. Bevy blends alpha in linear light.
+    # Convert the effective opacity once when importing the neutral artwork.
+    alpha = frame(name).getchannel("A").resize(size, Image.Resampling.BOX)
+    def linear(v):
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    def opacity(byte):
+        a = byte / 255.
+        if shadow:
+            return round(255 * (1 - linear(1 - a * 100 / 255.)))
+        return round(255 * linear(a * a))
+    color = "black" if shadow else "white"
+    image = Image.new("RGBA", size, color)
+    image.putalpha(alpha.point(opacity))
+    image.save(assets / "ground" / output)
+
+
+ground_mask("groundSquareShadow_001.png", "edge-shadow.png", (128, 128), True)
+ground_mask("floorLine_01_001.png", "surface-line.png", (444, 2), False)
+
 for name, path in [("player_01", "cube/Cube001.png"), ("player_02", "cube/Cube002.png"), ("ship_01", "ship/Ship001.png"), ("dart_01", "wave/Wave001.png"), ("player_ball_01", "ball/Ball001.png")]:
     a = icon(name + "_001.png")
     save(path, a)
