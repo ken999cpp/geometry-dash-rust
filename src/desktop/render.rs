@@ -70,8 +70,6 @@ const MENU_GROUND_TILE_WIDTH: f32 = 128. * constants::GD_SCALE as f32;
 const MENU_FLOOR_Y: f32 = 240.;
 const GROUND_TILE_WIDTH: f32 = 440.;
 const GROUND_STRIP_WIDTH: f32 = GROUND_TILE_WIDTH * 32.;
-#[derive(Resource, Default)]
-struct Trail(Handle<Mesh>);
 #[derive(Component)]
 struct WaveTrailVisual;
 
@@ -113,16 +111,14 @@ fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<ColorMaterial>>,
 ) {
-    let trail_mesh = meshes.add(super::wave::ribbon(&[], 16.));
     commands.spawn((
         WaveTrailVisual,
         bevy::camera::visibility::NoFrustumCulling,
-        Mesh2d(trail_mesh.clone()),
+        Mesh2d::default(),
         MeshMaterial2d(materials.add(Color::WHITE)),
         Transform::from_xyz(0., 0., depth::PLAYER - 1.),
         Visibility::Hidden,
     ));
-    commands.insert_resource(Trail(trail_mesh));
     commands.insert_resource(TriggerArt {
         circle: meshes.add(Circle::new(1.)),
         black: materials.add(Color::BLACK),
@@ -792,27 +788,22 @@ fn animate(
 fn update_wave_trail(
     game: Res<Game>,
     time: Res<Time<Fixed>>,
-    trail: Res<Trail>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut visuals: Query<&mut Visibility, With<WaveTrailVisual>>,
+    mut visuals: Query<(&mut Mesh2d, &mut Visibility), With<WaveTrailVisual>>,
 ) {
-    let visible = matches!(
-        game.screen,
-        Screen::Playing | Screen::Paused | Screen::Complete
-    ) && game.simulation.as_ref().is_some_and(|s| {
-        s.state.player.mode == PlayerMode::Wave && !matches!(s.status, Status::Dead(_))
-    });
-    for mut v in &mut visuals {
-        *v = if visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-    }
-    if !visible {
+    let Ok((mut trail, mut visibility)) = visuals.single_mut() else {
         return;
-    }
-    let sim = game.simulation.as_ref().unwrap();
+    };
+    let Some(sim) = game.simulation.as_ref().filter(|s| {
+        matches!(
+            game.screen,
+            Screen::Playing | Screen::Paused | Screen::Complete
+        ) && s.state.player.mode == PlayerMode::Wave
+            && !matches!(s.status, Status::Dead(_))
+    }) else {
+        *visibility = Visibility::Hidden;
+        return;
+    };
     let p = &sim.state.player;
     let interpolate = game.screen == Screen::Playing
         && sim.status == Status::Running
@@ -833,9 +824,17 @@ fn update_wave_trail(
         .map(point)
         .collect();
     points.push(point(head));
-    if let Some(mut mesh) = meshes.get_mut(&trail.0) {
-        *mesh = super::wave::ribbon(&points, 6. * constants::GD_SCALE as f32);
+    if points.len() < 2 {
+        *visibility = Visibility::Hidden;
+        return;
     }
+    let ribbon = super::wave::ribbon(&points, 6. * constants::GD_SCALE as f32);
+    if let Some(mut mesh) = meshes.get_mut(&trail.0) {
+        *mesh = ribbon;
+    } else {
+        trail.0 = meshes.add(ribbon);
+    }
+    *visibility = Visibility::Visible;
 }
 fn animate_menu(
     game: Res<Game>,
@@ -1117,6 +1116,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wave_trail_allocates_after_motion_and_disappears_on_death() {
+        let mut game = Game::new(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+        let mut sim =
+            crate::simulation::Simulation::new(crate::level::Level::empty("Trail")).unwrap();
+        sim.state.player.mode = PlayerMode::Wave;
+        game.simulation = Some(sim);
+        game.screen = Screen::Paused;
+        let mut app = App::new();
+        app.insert_resource(game)
+            .init_resource::<Time<Fixed>>()
+            .init_resource::<Assets<Mesh>>()
+            .add_systems(Update, update_wave_trail);
+        let id = app
+            .world_mut()
+            .spawn((WaveTrailVisual, Mesh2d::default(), Visibility::Hidden))
+            .id();
+        app.update();
+        assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 0);
+        {
+            let mut game = app.world_mut().resource_mut::<Game>();
+            let sim = game.simulation.as_mut().unwrap();
+            sim.wave_trail
+                .push_back(sim.state.player.position - Point::new(10., 10.));
+        }
+        app.update();
+        assert_eq!(app.world().resource::<Assets<Mesh>>().len(), 1);
+        assert_eq!(
+            app.world().get::<Visibility>(id),
+            Some(&Visibility::Visible)
+        );
+        app.world_mut()
+            .resource_mut::<Game>()
+            .simulation
+            .as_mut()
+            .unwrap()
+            .status = Status::Dead(0.);
+        app.update();
+        assert_eq!(app.world().get::<Visibility>(id), Some(&Visibility::Hidden));
+    }
+
+    #[test]
     fn menu_cube_uses_the_gameplay_jump_timing() {
         let mut sim =
             crate::simulation::Simulation::new(crate::level::Level::empty("Menu jump")).unwrap();
@@ -1160,7 +1200,6 @@ mod tests {
             .insert_resource(PlayerImages(images.clone()))
             .insert_resource(Time::<Fixed>::from_hz(240.))
             .insert_resource(ClearColor::default())
-            .insert_resource(Trail::default())
             .add_systems(
                 Update,
                 (animate, update_ship_rider, sync_checkpoints).chain(),
@@ -1271,7 +1310,6 @@ mod tests {
         .insert_resource(PlayerImages(Default::default()))
         .init_resource::<Assets<Image>>()
         .insert_resource(ClearColor::default())
-        .insert_resource(Trail::default())
         .add_systems(Update, (animate, animate_menu).chain());
         // Initializing the real system validates its ECS query access without a GPU/window.
         app.update();
@@ -1287,7 +1325,6 @@ mod tests {
         .insert_resource(PlayerImages(Default::default()))
         .init_resource::<Assets<Image>>()
         .insert_resource(ClearColor::default())
-        .insert_resource(Trail::default())
         .add_systems(Update, (animate, animate_menu).chain());
         let camera = app
             .world_mut()
