@@ -19,6 +19,7 @@ pub(super) struct AttemptFlow {
     pub phase: Phase,
     pub elapsed: f64,
     entered: bool,
+    faster_reset: bool,
     pub spawn_age: Option<f64>,
 }
 #[derive(PartialEq, Debug)]
@@ -38,6 +39,13 @@ impl AttemptFlow {
         self.phase = phase;
         self.elapsed = 0.;
         self.entered = true;
+    }
+    pub fn die(&mut self, faster_reset: bool) {
+        self.faster_reset = faster_reset;
+        self.enter(Phase::Dying);
+    }
+    fn death_duration(&self) -> f64 {
+        constants::RESPAWN_DELAY / if self.faster_reset { 3. } else { 1. }
     }
     pub fn playing(&self) -> bool {
         self.phase == Phase::Playing
@@ -65,7 +73,7 @@ impl AttemptFlow {
                 self.enter(Phase::Playing);
                 Next::Load
             }
-            Phase::Dying if self.elapsed + 1e-9 >= crate::constants::RESPAWN_DELAY => {
+            Phase::Dying if self.elapsed + 1e-9 >= self.death_duration() => {
                 self.enter(Phase::Spawning);
                 Next::Reset
             }
@@ -83,7 +91,7 @@ impl AttemptFlow {
     pub fn fade(&self) -> f32 {
         let t = match self.phase {
             Phase::Dying => {
-                (self.elapsed - (constants::RESPAWN_DELAY - constants::DEATH_FADE_TIME))
+                1. - (1. - self.elapsed / self.death_duration()) * constants::RESPAWN_DELAY
                     / constants::DEATH_FADE_TIME
             }
             Phase::Entering => self.elapsed / constants::LEVEL_ENTRY_FADE_TIME,
@@ -102,12 +110,7 @@ pub(super) fn advance(mut game: ResMut<Game>, time: Res<Time<Real>>) {
         return;
     }
     let dying = game.attempt.phase == Phase::Dying;
-    let speed = if dying && game.profile.settings.faster_reset {
-        3.
-    } else {
-        1.
-    };
-    match game.attempt.advance(time.delta_secs_f64() * speed) {
+    match game.attempt.advance(time.delta_secs_f64()) {
         Next::Load => game.open_level_scene(),
         Next::Reset => {
             game.reset_attempt();
@@ -149,6 +152,18 @@ mod tests {
             flow.advance(0.05);
         }
         assert!(flow.spawn_age.is_none());
+    }
+    #[test]
+    fn fast_retry_shortens_the_wait_without_speeding_up_the_burst() {
+        let mut flow = AttemptFlow::default();
+        flow.die(true);
+        flow.advance(0.);
+        for _ in 0..6 {
+            assert_eq!(flow.advance(0.05), Next::None);
+        }
+        assert!((flow.elapsed - 0.30).abs() < 1e-9);
+        assert!(flow.fade() > 0.);
+        assert_eq!(flow.advance(0.05), Next::Reset);
     }
     #[test]
     fn death_and_reveal_cannot_be_skipped_by_a_hitch() {

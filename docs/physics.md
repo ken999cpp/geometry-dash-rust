@@ -110,7 +110,10 @@ reference captures. Original level layouts are the existing port's JSON files.
 Death stops the previous music sink on the collision tick, including pausing a
 pending playback before a sink has loaded. Desktop attempt presentation advances
 once per rendered frame using real time, separately from the fixed simulation.
-The death effect lasts one second; a fade covers the reset, followed by a stationary
+At impact the player and wave trail disappear. A ring expands at the collision
+point as square fragments in the icon colours scatter and fade. A normal retry
+waits one second. Faster Reset cuts this wait to one third of a second and uses
+the same fragment velocities. A fade covers the reset before a stationary
 0.30-second reveal. Physics and music resume together after that reveal. Large
 frame deltas cannot skip these visible phases, and repeated restart input during
 death/reveal cannot bypass them. The first ready frame drains its fixed-step batch

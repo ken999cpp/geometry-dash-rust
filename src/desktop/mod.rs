@@ -938,7 +938,8 @@ fn step(
     }
     game.update_progress();
     if died {
-        game.attempt.enter(attempt::Phase::Dying);
+        let faster_reset = game.profile.settings.faster_reset;
+        game.attempt.die(faster_reset);
         game.input = Default::default();
         // Silence the old attempt at the collision tick, before persistence or
         // the respawn timer; the next attempt creates a new stream at its offset.

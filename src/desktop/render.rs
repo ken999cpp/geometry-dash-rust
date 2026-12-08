@@ -36,6 +36,8 @@ struct TriggerArt {
     fills: [Handle<ColorMaterial>; 4],
 }
 
+mod effects;
+
 pub struct PresentationPlugin;
 #[derive(Component)]
 struct MainCamera;
@@ -75,21 +77,23 @@ struct WaveTrailVisual;
 
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, setup).add_systems(
-            Update,
-            (
-                rebuild,
-                finish_loading,
-                animate,
-                update_wave_trail,
-                update_ship_rider,
-                sync_checkpoints,
-                animate_menu,
-                draw_helpers,
-            )
-                .chain()
-                .in_set(super::FrameSet::World),
-        );
+        app.add_systems(Startup, (setup, effects::setup))
+            .add_systems(
+                Update,
+                (
+                    rebuild,
+                    finish_loading,
+                    animate,
+                    update_wave_trail,
+                    update_ship_rider,
+                    sync_checkpoints,
+                    animate_menu,
+                    draw_helpers,
+                    effects::animate,
+                )
+                    .chain()
+                    .in_set(super::FrameSet::World),
+            );
     }
 }
 #[derive(Resource)]
@@ -710,11 +714,9 @@ fn animate(
                     p.mode,
                     PlayerMode::Ship | PlayerMode::Robot | PlayerMode::Spider
                 );
-            let blink = game.attempt.spawn_age.is_some_and(|age| {
-                age < constants::SPAWN_RIPPLE_COUNT as f64 * constants::SPAWN_BLINK_INTERVAL
-                    && age % constants::SPAWN_BLINK_INTERVAL < constants::SPAWN_BLINK_INTERVAL / 2.
-            });
-            *visibility = if matches!(sim.status, Status::Dead(_)) || blink {
+            *visibility = if matches!(sim.status, Status::Dead(_))
+                || effects::spawn_blink(game.attempt.spawn_age)
+            {
                 Visibility::Hidden
             } else {
                 Visibility::Visible
@@ -797,10 +799,9 @@ fn update_wave_trail(
     let visible = matches!(
         game.screen,
         Screen::Playing | Screen::Paused | Screen::Complete
-    ) && game
-        .simulation
-        .as_ref()
-        .is_some_and(|s| s.state.player.mode == PlayerMode::Wave);
+    ) && game.simulation.as_ref().is_some_and(|s| {
+        s.state.player.mode == PlayerMode::Wave && !matches!(s.status, Status::Dead(_))
+    });
     for mut v in &mut visuals {
         *v = if visible {
             Visibility::Visible
@@ -979,47 +980,6 @@ fn draw_helpers(game: Res<Game>, mut gizmos: Gizmos, windows: Query<&Window>) {
                         point(pts[i]),
                         point(pts[(i + 1) % 4]),
                         Color::srgb(0.2, 1., 0.2),
-                    );
-                }
-            }
-        }
-    }
-    if matches!(
-        game.screen,
-        Screen::Loading | Screen::Playing | Screen::Paused | Screen::Complete
-    ) && let Some(sim) = &game.simulation
-    {
-        if game.screen != Screen::Loading
-            && let Some(age) = game.attempt.spawn_age
-        {
-            for i in 0..constants::SPAWN_RIPPLE_COUNT {
-                let t = (age - i as f64 * constants::SPAWN_BLINK_INTERVAL)
-                    / constants::SPAWN_RIPPLE_TIME;
-                if (0. ..1.).contains(&t) {
-                    let radius = (70. - 68. * t) * constants::GD_SCALE;
-                    let alpha = (1. - (2. * t - 1.).abs()) as f32;
-                    gizmos.circle_2d(
-                        point(game.spawn_origin),
-                        radius as f32,
-                        Color::srgba(125. / 255., 1., 0., alpha),
-                    );
-                }
-            }
-        }
-        let p = &sim.state.player;
-        if game.attempt.phase == super::attempt::Phase::Dying {
-            let t = game.attempt.elapsed as f32;
-            if !game.profile.settings.no_death_effect && t < 0.45 {
-                let radius = 35. + t * 350.;
-                let color = Color::srgba(1., 0.75, 0.15, 1. - t / 0.45);
-                gizmos.circle_2d(point(p.position), radius, color);
-                for i in 0..16 {
-                    let a = i as f32 * std::f32::consts::TAU / 16.;
-                    let dir = Vec2::new(a.cos(), a.sin());
-                    gizmos.line_2d(
-                        point(p.position) + dir * radius * 0.6,
-                        point(p.position) + dir * radius,
-                        color,
                     );
                 }
             }
