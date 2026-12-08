@@ -13,7 +13,7 @@ mod wave;
 use crate::{
     editor::Editor,
     level::Level,
-    simulation::{GameEvent, Simulation, Status, TickInput},
+    simulation::{GameEvent, PlayerMode, Simulation, Status, TickInput},
     storage::{self, Profile},
 };
 use bevy::{
@@ -104,6 +104,7 @@ pub struct Game {
     attempt_number: u32,
     block_fixed_frame: bool,
     clear_trail: bool,
+    player_particles: render::particles::PlayerParticles,
     menu_panel: Option<&'static str>,
     pause_hidden: bool,
 }
@@ -149,6 +150,7 @@ impl Game {
             attempt_number: 0,
             block_fixed_frame: false,
             clear_trail: false,
+            player_particles: Default::default(),
             menu_panel: None,
             pause_hidden: false,
         };
@@ -215,6 +217,9 @@ impl Game {
         self.input = TickInput::default();
         self.ui_dirty = true;
         self.scene_dirty |= !same_scene;
+        if !same_scene {
+            self.player_particles.clear();
+        }
         self.confirm_exit = false;
     }
     pub fn escape(&mut self) {
@@ -421,6 +426,7 @@ impl Game {
         self.screen(Screen::Loading);
     }
     pub fn add_attempt(&mut self) {
+        self.player_particles.clear();
         if let Some(sim) = &self.simulation {
             self.spawn_origin = sim.state.player.position;
             self.attempt_number = self.attempt_number.saturating_add(1);
@@ -925,10 +931,25 @@ fn step(
     let input = game.input;
     game.input.pressed = false;
     game.input.released = false;
-    let Some(sim) = game.simulation.as_mut() else {
+    let Game {
+        simulation,
+        player_particles,
+        ..
+    } = &mut *game;
+    let Some(sim) = simulation.as_mut() else {
         return;
     };
+    let before = &sim.state.player;
+    let was_airborne_cube = before.mode == PlayerMode::Cube && !before.grounded;
+    let ship_thrust = before.mode == PlayerMode::Ship && (input.held || input.pressed);
     sim.tick(input);
+    let player = &sim.state.player;
+    if sim.status == Status::Running {
+        let cube_landed = render::particles::landed(was_airborne_cube, player);
+        player_particles.tick(player, ship_thrust, cube_landed);
+    } else {
+        player_particles.clear();
+    }
     let mut died = false;
     let mut restarted = None;
     let mut completed = false;

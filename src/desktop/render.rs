@@ -37,6 +37,7 @@ struct TriggerArt {
 }
 
 mod effects;
+pub(super) mod particles;
 
 pub struct PresentationPlugin;
 #[derive(Component)]
@@ -77,7 +78,7 @@ struct WaveTrailVisual;
 
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (setup, effects::setup))
+        app.add_systems(Startup, (setup, effects::setup, particles::setup))
             .add_systems(
                 Update,
                 (
@@ -90,6 +91,7 @@ impl Plugin for PresentationPlugin {
                     animate_menu,
                     draw_helpers,
                     effects::animate,
+                    particles::animate,
                 )
                     .chain()
                     .in_set(super::FrameSet::World),
@@ -171,6 +173,11 @@ fn setup(
 }
 fn camera_transform() -> Transform {
     Transform::from_xyz(1280., constants::VIEWPORT_HEIGHT as f32 / 2., 0.)
+}
+
+fn ship_pose(angle: f64) -> (Vec3, Quat) {
+    let rotation = Quat::from_rotation_z(angle.to_radians() as f32);
+    (rotation * Vec3::new(0., -11., 0.), rotation)
 }
 
 pub fn texture(object: &LevelObject) -> Option<String> {
@@ -665,14 +672,16 @@ fn animate(
             PlayerMode::Ship | PlayerMode::Wave | PlayerMode::Ball | PlayerMode::Spider
         ) || p.gravity > 0.;
         for (mut transform, mut sprite, mut visibility) in &mut players {
-            let angle = p.rotation;
-            transform.rotation = Quat::from_rotation_z(angle.to_radians() as f32);
-            let offset = if p.mode == PlayerMode::Ship {
-                transform.rotation * Vec3::new(0., -11., 0.)
+            let (offset, rotation) = if p.mode == PlayerMode::Ship {
+                ship_pose(p.rotation)
             } else {
-                Vec3::ZERO
+                (
+                    Vec3::ZERO,
+                    Quat::from_rotation_z(p.rotation.to_radians() as f32),
+                )
             };
-            transform.translation = Vec3::new(pos.x as f32, pos.y as f32, depth::PLAYER) + offset;
+            transform.rotation = rotation;
+            transform.translation = point(pos).extend(depth::PLAYER) + offset;
             sprite.image = match p.mode {
                 PlayerMode::Cube => images.0[game.profile.cube_icon.min(1)].clone(),
                 PlayerMode::Ship => images.0[2].clone(),
