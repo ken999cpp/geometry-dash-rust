@@ -34,8 +34,9 @@ part of the player snapshot and restore with practice checkpoints.
 Ship acceleration varies around the native falling threshold instead of using
 the old C++ constant thrust and doubled Y displacement. Held acceleration uses
 0.5 or 0.4 times gravity; released acceleration uses 0.32 or 0.48. Rise speed is
-capped at 1152 units/s and fall speed at 921.6. Rotation approaches the actual
-movement heading. Wave uses equal horizontal and vertical displacement (45°),
+capped at 1152 units/s and fall speed at 921.6. Ship rotation uses the displacement
+after resolving solid contacts. While sliding along a flat block, the ship turns
+toward horizontal under either gravity direction. Wave uses equal horizontal and vertical displacement (45°),
 with smoothed rotation. Robot starts at half the cube impulse, cancels gravity
 while its limited boost is held, and uses 0.9 times cube gravity. Ball switches
 with 0.3 times the cube impulse (gravity flip first halves it); ball and spider

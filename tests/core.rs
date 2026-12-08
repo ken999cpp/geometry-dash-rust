@@ -1100,6 +1100,34 @@ fn ship_response_is_symmetric_under_reversed_gravity() {
 }
 
 #[test]
+fn ship_tilts_along_its_resolved_path_when_landing_on_a_block() {
+    use geometry_dash::constants::SPEED;
+
+    for gravity in [-1., 1.] {
+        let mut track = level();
+        track.objects.push(LevelObject::new("block", 0., 700.));
+        let mut sim = Simulation::new(track).unwrap();
+        // The 80-unit ship contacts the top or underside after one world unit.
+        let contact_y = if gravity < 0. { 820. } else { 660. };
+        let p = &mut sim.state.player;
+        p.mode = PlayerMode::Ship;
+        p.gravity = gravity;
+        p.grounded = false;
+        p.position.y = contact_y - gravity;
+        p.velocity.y = gravity * 500.;
+        sim.tick(TickInput::default());
+
+        assert_eq!(sim.state.player.position.y, contact_y);
+        assert!(sim.state.player.grounded);
+        let heading = gravity.atan2(SPEED * DT).to_degrees();
+        let weight = 0.15 * 60. * DT;
+        assert!((sim.state.player.rotation - heading * weight).abs() < 1e-7);
+        sim.tick(TickInput::default());
+        assert!((sim.state.player.rotation - heading * weight * (1. - weight)).abs() < 1e-7);
+    }
+}
+
+#[test]
 fn ship_takeoff_uses_the_same_thrust_as_airborne_reversal() {
     let mut grounded = Simulation::new(level()).unwrap();
     grounded.state.player.mode = PlayerMode::Ship;

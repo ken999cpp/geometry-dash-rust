@@ -102,6 +102,23 @@ impl Default for Player {
     }
 }
 impl Player {
+    fn update_flight_rotation(&mut self) {
+        if !matches!(self.mode, PlayerMode::Ship | PlayerMode::Wave) {
+            return;
+        }
+        let movement = self.position - self.previous;
+        let heading = movement.y.atan2(movement.x).to_degrees();
+        let (target, rate) = if self.mode == PlayerMode::Ship {
+            (
+                heading.clamp(-constants::SHIP_MAX_ANGLE, constants::SHIP_MAX_ANGLE),
+                constants::SHIP_ROTATION_LERP,
+            )
+        } else {
+            (heading, constants::WAVE_ROTATION_LERP)
+        };
+        self.rotation += (target - self.rotation) * rate * DT;
+    }
+
     pub fn rect(&self) -> Rect {
         Rect::new(self.position, self.mode.size(), 0.)
     }
@@ -444,6 +461,7 @@ impl Simulation {
                 return;
             }
         }
+        self.state.player.update_flight_rotation();
         for i in 0..self.colliders.len() {
             let c = self.colliders[i];
             if matches!(c.kind, Kind::Trigger(..) | Kind::End)
@@ -714,19 +732,6 @@ impl Simulation {
             p.position.y = self.state.ceiling - half;
             p.velocity.y = p.velocity.y.min(0.);
             p.grounded = p.gravity > 0.;
-        }
-        if p.mode == PlayerMode::Ship {
-            let movement = p.position - p.previous;
-            let angle = movement
-                .y
-                .atan2(movement.x)
-                .to_degrees()
-                .clamp(-constants::SHIP_MAX_ANGLE, constants::SHIP_MAX_ANGLE);
-            p.rotation += (angle - p.rotation) * constants::SHIP_ROTATION_LERP * DT;
-        } else if p.mode == PlayerMode::Wave {
-            let movement = p.position - p.previous;
-            let angle = movement.y.atan2(movement.x).to_degrees();
-            p.rotation += (angle - p.rotation) * constants::WAVE_ROTATION_LERP * DT;
         }
     }
     fn spider_switch(&mut self) {
