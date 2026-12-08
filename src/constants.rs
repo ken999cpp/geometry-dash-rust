@@ -94,7 +94,8 @@ pub const PLAYER_TO_GROUND_PROXIMITY_THRESHOLD: f64 = 320.;
 pub const GROUND_HEIGHT_FOR_CUBE: f64 = 420.;
 pub const GROUND_HEIGHT_FOR_WAVE_AND_SHIP: f64 = 260.;
 pub const GROUND_TRANSITION_TIME: f64 = 0.4;
-pub const BACKGROUND_SPEED: f64 = 50.;
+pub const BACKGROUND_SPEED: f64 = 50.; // Menu scroll speed in world units per second.
+pub const BACKGROUND_PARALLAX: f64 = 0.1;
 pub const MENU_GROUND_SPEED: f64 = 300.;
 pub const MENU_JUMP_PAUSE: f64 = 0.18;
 

@@ -46,11 +46,14 @@ struct LevelVisual;
 #[derive(Component)]
 struct PlayerVisual;
 #[derive(Component)]
-struct Background(i32);
+struct Background {
+    index: i32,
+    native: bool,
+}
 #[derive(Component, Clone, Copy)]
 enum Floor {
     Base,
-    Shade,
+    Shadow { right: bool },
     Pattern,
     Line,
 }
@@ -66,9 +69,8 @@ enum MenuVisual {
     Runner,
 }
 const MENU_TILE_WIDTH: f32 = 512. * constants::GD_SCALE as f32;
-const MENU_GROUND_TILE_WIDTH: f32 = 128. * constants::GD_SCALE as f32;
+const GROUND_TILE_WIDTH: f32 = 128. * constants::GD_SCALE as f32;
 const MENU_FLOOR_Y: f32 = 240.;
-const GROUND_TILE_WIDTH: f32 = 440.;
 const GROUND_STRIP_WIDTH: f32 = GROUND_TILE_WIDTH * 32.;
 #[derive(Component)]
 struct WaveTrailVisual;
@@ -260,7 +262,7 @@ fn rebuild(
             MenuVisual::Pattern,
             Sprite {
                 image: server.load("native_ui/ground.png"),
-                custom_size: Some(Vec2::new(GROUND_STRIP_WIDTH, MENU_GROUND_TILE_WIDTH)),
+                custom_size: Some(Vec2::new(GROUND_STRIP_WIDTH, GROUND_TILE_WIDTH)),
                 image_mode: SpriteImageMode::Tiled {
                     tile_x: true,
                     tile_y: false,
@@ -269,11 +271,7 @@ fn rebuild(
                 color: Color::WHITE,
                 ..default()
             },
-            Transform::from_xyz(
-                0.,
-                MENU_FLOOR_Y - MENU_GROUND_TILE_WIDTH / 2.,
-                depth::PATTERN,
-            ),
+            Transform::from_xyz(0., MENU_FLOOR_Y - GROUND_TILE_WIDTH / 2., depth::PATTERN),
         ));
         commands.spawn((
             LevelVisual,
@@ -325,16 +323,20 @@ fn rebuild(
     let background = level
         .map(|l| l.background.as_str())
         .unwrap_or("assets/background/stereomadness_bw.png");
-    let native_editor_bg = editing && background == "assets/background/stereomadness_bw.png";
+    let background = crate::level::asset_path(background);
+    let native = matches!(
+        background.as_str(),
+        "background/stereomadness_bw.png" | "native_ui/background.png"
+    );
     for index in -4..=4 {
         commands.spawn((
             LevelVisual,
-            Background(index),
+            Background { index, native },
             Sprite {
-                image: server.load(if native_editor_bg {
+                image: server.load(if native {
                     "native_ui/background.png".to_owned()
                 } else {
-                    crate::level::asset_path(background)
+                    background.clone()
                 }),
                 custom_size: Some(Vec2::new(
                     MENU_TILE_WIDTH,
@@ -349,42 +351,45 @@ fn rebuild(
             ),
         ));
     }
-    for (layer, path, height, z) in [
-        (Floor::Base, None, 800., depth::GROUND),
-        (
-            Floor::Shade,
-            Some("ground/blackout.png"),
-            800.,
-            depth::SHADE,
-        ),
-        (
+    for ceiling in [false, true] {
+        for layer in [
+            Floor::Base,
             Floor::Pattern,
-            Some("ground/blacksquare.png"),
-            250.,
-            depth::PATTERN,
-        ),
-        (Floor::Line, None, 6., depth::LINE),
-    ] {
-        let mut sprite = Sprite::from_color(Color::WHITE, Vec2::new(GROUND_STRIP_WIDTH, height));
-        if let Some(path) = path {
-            sprite.image = server.load(path);
-        }
-        if matches!(layer, Floor::Pattern) {
-            sprite.image_mode = SpriteImageMode::Tiled {
-                tile_x: true,
-                tile_y: false,
-                stretch_value: 1.,
+            Floor::Shadow { right: false },
+            Floor::Shadow { right: true },
+            Floor::Line,
+        ] {
+            let (mut sprite, z) = match layer {
+                Floor::Base => (Sprite::default(), depth::GROUND),
+                Floor::Pattern => {
+                    let mut sprite = Sprite::from_image(server.load("native_ui/ground.png"));
+                    sprite.image_mode = SpriteImageMode::Tiled {
+                        tile_x: true,
+                        tile_y: false,
+                        stretch_value: constants::GD_SCALE as f32 / 4.,
+                    };
+                    (sprite, depth::PATTERN)
+                }
+                Floor::Shadow { right } => {
+                    // One half of the soft line is a white-to-transparent horizontal ramp.
+                    let mut sprite = Sprite::from_image(server.load("ground/line.png"));
+                    sprite.rect = Some(Rect::new(400., 0., 800., 6.));
+                    sprite.flip_x = right;
+                    (sprite, depth::PATTERN + 0.5)
+                }
+                Floor::Line => (
+                    Sprite::from_image(server.load("ground/line.png")),
+                    depth::LINE,
+                ),
             };
-            sprite.color = Color::srgba(1., 1., 1., 0.22);
+            sprite.flip_y = ceiling;
+            let mut entity =
+                commands.spawn((LevelVisual, layer, sprite, Transform::from_xyz(0., 0., z)));
+            if ceiling {
+                entity.insert(Ceiling);
+            }
         }
-        commands.spawn((LevelVisual, layer, sprite, Transform::from_xyz(0., 0., z)));
     }
-    commands.spawn((
-        LevelVisual,
-        Ceiling,
-        Sprite::from_color(Color::srgb(0.04, 0.1, 0.5), Vec2::new(10000., 300.)),
-        Transform::from_xyz(0., CEILING as f32 + 150., 80.),
-    ));
     if !show {
         return;
     }
@@ -614,11 +619,14 @@ fn animate(
     let mut bg_color = Color::srgb(0.1, 0.2, 0.7);
     let mut show_ceiling = false;
     let mut ceiling_y = CEILING as f32;
-    let mut level_elapsed = 0.;
+    let mut scroll_x = 0.;
+    let mut scroll_y = 0.;
     if editing {
         if let Some(e) = &game.editor {
             zoom = e.zoom as f32;
             camera_pos = Vec2::new(e.camera.x as f32, e.camera.y as f32);
+            scroll_x = e.camera.x;
+            scroll_y = e.camera.y - constants::GAME_CAMERA_Y;
             bg_color = rgba(
                 e.level
                     .initial_color(false, [40. / 255., 125. / 255., 1., 1.]),
@@ -642,11 +650,9 @@ fn animate(
             1.
         };
         let pos = p.previous + (p.position - p.previous) * alpha;
-        level_elapsed = if sim.status == Status::Running && sim.state.tick > 0 {
-            (sim.state.elapsed - crate::constants::DT * (1. - alpha)).max(0.)
-        } else {
-            sim.state.elapsed
-        };
+        // Ground tiles originate at the left of the level, half a block into the first cell.
+        scroll_x = pos.x - constants::PLAYER_SCREEN_X - constants::CUBE_SIZE / 2.;
+        scroll_y = sim.state.camera_y;
         let width = constants::VIEWPORT_HEIGHT as f32 * window.width() / window.height();
         camera_pos = Vec2::new(
             pos.x as f32 + width / 2. - constants::PLAYER_SCREEN_X as f32,
@@ -724,64 +730,100 @@ fn animate(
     }
     camera.translation.x = camera_pos.x;
     camera.translation.y = camera_pos.y;
+    let view_height = constants::VIEWPORT_HEIGHT as f32 / zoom;
+    let view_width = view_height * window.width() / window.height();
     clear.0 = bg_color;
     for (mut transform, mut sprite, bg, ground, ceiling) in &mut scenery {
         if let Some(bg) = bg {
-            let native_editor_bg = editing
-                && game.editor.as_ref().is_some_and(|e| {
-                    e.level.background == "assets/background/stereomadness_bw.png"
-                });
-            let height = if native_editor_bg {
-                MENU_TILE_WIDTH * (1. / zoom).max(1.)
+            let (width, height) = if bg.native {
+                // GD scales its 512-point square against a 480-point-wide design viewport.
+                let side = view_height.max(view_width * (512. / 480.));
+                (side, side)
             } else {
-                constants::VIEWPORT_HEIGHT as f32 * (1. / zoom).max(1.)
+                let aspect = textures
+                    .get(&sprite.image)
+                    .map_or(1., |i| i.width() as f32 / i.height() as f32);
+                (view_height * aspect, view_height)
             };
-            let width = textures
-                .get(&sprite.image)
-                .map(|i| height * i.width() as f32 / i.height() as f32)
-                .unwrap_or(MENU_TILE_WIDTH);
+            let phase = (scroll_x * constants::BACKGROUND_PARALLAX).rem_euclid(width as f64) as f32;
+            transform.translation.x =
+                camera_pos.x - view_width / 2. + (bg.index as f32 + 0.5) * width - phase;
+            let pan_y = if bg.native {
+                (scroll_y as f32 * constants::BACKGROUND_PARALLAX as f32)
+                    .clamp(0., height - view_height)
+            } else {
+                0.
+            };
+            transform.translation.y = camera_pos.y - view_height / 2. + height / 2. - pan_y;
             sprite.custom_size = Some(Vec2::new(width, height));
-            transform.translation.x = camera_pos.x + bg.0 as f32 * width
-                - scroll_phase(level_elapsed, crate::constants::BACKGROUND_SPEED, width);
-            transform.translation.y = if native_editor_bg {
-                camera_pos.y - constants::VIEWPORT_HEIGHT as f32 / (2. * zoom) + height / 2.
-            } else {
-                camera_pos.y
-            };
             sprite.color = bg_color;
-        }
-        if let Some(layer) = ground {
-            transform.translation.x = camera_pos.x;
-            match layer {
-                Floor::Base => {
-                    transform.translation.y = floor - 400.;
-                    sprite.color = ground_color;
-                }
-                Floor::Shade => {
-                    transform.translation.y = floor - 400.;
-                }
-                Floor::Pattern => {
-                    let distance = if editing {
-                        camera_pos.x as f64
-                    } else {
-                        level_elapsed * crate::constants::SPEED
-                    };
-                    transform.translation.x -= distance.rem_euclid(GROUND_TILE_WIDTH as f64) as f32;
-                    transform.translation.y = floor - 125.;
-                }
-                Floor::Line => {
-                    transform.translation.y = floor - 3.;
-                }
+            if bg.native {
+                clear.0 = Color::BLACK;
             }
         }
-        if ceiling.is_some() {
-            transform.translation.x = camera_pos.x;
-            transform.translation.y = if show_ceiling {
-                ceiling_y + 150.
-            } else {
-                100000.
+        if let Some(layer) = ground {
+            let flipped = ceiling.is_some();
+            let surface = if flipped { ceiling_y } else { floor };
+            let direction = if flipped { 1. } else { -1. };
+            let edge = camera_pos.y + direction * view_height / 2.;
+            let extent = ((edge - surface) * direction).max(GROUND_TILE_WIDTH);
+            let unit = constants::GD_SCALE as f32;
+            let (x, offset, width, height, color) = match *layer {
+                Floor::Base => {
+                    // Extend the dark bottom texel when zooming out in the editor.
+                    let height = (extent - GROUND_TILE_WIDTH).max(0.);
+                    let c = ground_color.to_srgba();
+                    let bottom = 34. / 255.;
+                    (
+                        camera_pos.x,
+                        GROUND_TILE_WIDTH + height / 2.,
+                        view_width,
+                        height,
+                        Color::srgba(c.red * bottom, c.green * bottom, c.blue * bottom, c.alpha),
+                    )
+                }
+                Floor::Pattern => {
+                    let tiles = (view_width / GROUND_TILE_WIDTH).ceil() + 2.;
+                    let x = camera_pos.x - view_width / 2. + tiles * GROUND_TILE_WIDTH / 2.
+                        - scroll_x.rem_euclid(GROUND_TILE_WIDTH as f64) as f32;
+                    (
+                        x,
+                        GROUND_TILE_WIDTH / 2.,
+                        tiles * GROUND_TILE_WIDTH,
+                        GROUND_TILE_WIDTH,
+                        ground_color,
+                    )
+                }
+                Floor::Shadow { right } => {
+                    let width = (GROUND_TILE_WIDTH * 0.7).min(view_width / 2.);
+                    let side = if right { 1. } else { -1. };
+                    let x = camera_pos.x + side * (view_width - width) / 2.;
+                    // The original multiplies the edge colour by 155/255 in sRGB.
+                    let alpha = (1. - Srgba::gamma_function(155. / 255.)) * ground_color.alpha();
+                    (
+                        x,
+                        extent / 2.,
+                        width,
+                        extent,
+                        Color::BLACK.with_alpha(alpha),
+                    )
+                }
+                Floor::Line => (
+                    camera_pos.x,
+                    0.,
+                    view_width + 10. * unit,
+                    1.5 * unit,
+                    Color::WHITE,
+                ),
             };
-            sprite.color = ground_color;
+            sprite.custom_size = Some(Vec2::new(width, height));
+            sprite.color = color;
+            transform.translation.x = x;
+            transform.translation.y = if flipped && !show_ceiling {
+                camera_pos.y + view_height / 2. + height + 1.
+            } else {
+                surface + direction * offset
+            };
         }
     }
 }
@@ -893,7 +935,7 @@ fn animate_menu(
                     - scroll_phase(
                         t as f64,
                         crate::constants::MENU_GROUND_SPEED,
-                        MENU_GROUND_TILE_WIDTH,
+                        GROUND_TILE_WIDTH,
                     );
             }
             MenuVisual::Shade => {
@@ -1346,7 +1388,10 @@ mod tests {
         let background = app
             .world_mut()
             .spawn((
-                Background(0),
+                Background {
+                    index: 0,
+                    native: true,
+                },
                 Sprite::default(),
                 Transform::from_xyz(0., 720., depth::BACKGROUND),
             ))
@@ -1433,7 +1478,7 @@ mod tests {
                 .x
                 - app.world().get::<Transform>(camera).unwrap().translation.x
                 - bg_start
-                + 5.)
+                + (constants::SPEED * 0.1 * constants::BACKGROUND_PARALLAX) as f32)
                 .abs()
                 < 0.01
         );
