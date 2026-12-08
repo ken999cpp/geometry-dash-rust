@@ -67,7 +67,11 @@ retains its aspect ratio. Its trail stores physics direction changes, merging
 collinear movement. A joined triangle ribbon uses shared miter corners, without
 round caps or point markers. Only its head interpolates; no corners are lost
 between render frames. Floor/ceiling contact adds the exact intersection before
-the horizontal segment, and pause/restart/checkpoint behavior is covered.
+the horizontal segment. The icon turns toward its displacement over the tick.
+For example, when it reaches the ceiling halfway through a tick, the target
+heading is about 26.6 degrees. The following horizontal tick targets zero.
+This follows the normal-size wave branch of the reconstructed
+[updateShipRotation](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L1432-L1529).
 
 The viewport represents 320 native units vertically. The player anchor is 210
 native units from the left edge, as measured in the original window. The flight

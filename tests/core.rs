@@ -463,6 +463,39 @@ fn robot_release_permanently_ends_that_jumps_boost() {
 }
 
 #[test]
+fn wave_tilts_along_the_distance_travelled_on_the_boundary_tick() {
+    use geometry_dash::constants::{GD_SCALE, SPEED};
+
+    for direction in [-1., 1.] {
+        let mut sim = Simulation::new(level()).unwrap();
+        sim.state.floor = sim.state.corridor_floor;
+        let boundary = if direction < 0. {
+            sim.state.floor + 10. * GD_SCALE
+        } else {
+            sim.state.ceiling - 10. * GD_SCALE
+        };
+        let dx = SPEED * DT;
+        sim.state.player.mode = PlayerMode::Wave;
+        sim.state.player.position.y = boundary - direction * dx / 2.;
+        sim.state.player.rotation = direction * 45.;
+        let input = TickInput {
+            held: direction > 0.,
+            ..Default::default()
+        };
+        sim.tick(input);
+
+        assert_eq!(sim.state.player.position.y, boundary);
+        // The wave moves diagonally for half a tick, then slides horizontally.
+        let heading = direction * 0.5_f64.atan().to_degrees();
+        let weight = 0.25 * 60. * DT;
+        let expected = direction * 45. + (heading - direction * 45.) * weight;
+        assert!((sim.state.player.rotation - expected).abs() < 1e-7);
+        sim.tick(input);
+        assert!((sim.state.player.rotation - expected * (1. - weight)).abs() < 1e-7);
+    }
+}
+
+#[test]
 fn wave_trace_retains_subframe_spam_corners_and_boundary_intersections() {
     let mut sim = Simulation::new(level()).unwrap();
     sim.state.player.mode = PlayerMode::Wave;

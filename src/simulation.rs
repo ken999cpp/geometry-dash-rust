@@ -724,11 +724,8 @@ impl Simulation {
                 .clamp(-constants::SHIP_MAX_ANGLE, constants::SHIP_MAX_ANGLE);
             p.rotation += (angle - p.rotation) * constants::SHIP_ROTATION_LERP * DT;
         } else if p.mode == PlayerMode::Wave {
-            let angle = if p.velocity.y == 0. {
-                0.
-            } else {
-                p.velocity.y.signum() * constants::WAVE_ANGLE
-            };
+            let movement = p.position - p.previous;
+            let angle = movement.y.atan2(movement.x).to_degrees();
             p.rotation += (angle - p.rotation) * constants::WAVE_ROTATION_LERP * DT;
         }
     }
