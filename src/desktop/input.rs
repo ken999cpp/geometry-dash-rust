@@ -70,6 +70,10 @@ fn capture(
         events.clear();
         return;
     }
+    if game.attempt.phase == super::attempt::Phase::Entering {
+        events.clear();
+        return;
+    }
     if keys.just_pressed(KeyCode::Escape) {
         game.escape();
         events.clear();

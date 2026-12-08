@@ -100,6 +100,7 @@ pub struct Game {
     display_rate: frame_rate::DisplayRate,
     suppress_action_until_release: bool,
     attempt: attempt::AttemptFlow,
+    spawn_origin: crate::geometry::Point,
     block_fixed_frame: bool,
     clear_trail: bool,
     menu_panel: Option<&'static str>,
@@ -143,6 +144,7 @@ impl Game {
             display_rate: Default::default(),
             suppress_action_until_release: false,
             attempt: Default::default(),
+            spawn_origin: Default::default(),
             block_fixed_frame: false,
             clear_trail: false,
             menu_panel: None,
@@ -395,15 +397,15 @@ impl Game {
                         return;
                     }
                 }
-                let offset = sim.state.elapsed;
                 self.testing = testing;
                 self.simulation = Some(sim);
-                self.screen(Screen::Loading);
-                self.pending_seek = Some(offset);
                 self.sfx = Some("playSound");
-                if !testing {
-                    self.add_attempt();
+                if self.screen == Screen::Levels && !testing {
+                    self.attempt.enter(attempt::Phase::Entering);
+                } else {
+                    self.open_level_scene();
                 }
+                self.add_attempt();
             }
             Err(e) => {
                 self.status = e;
@@ -411,7 +413,14 @@ impl Game {
             }
         }
     }
+    fn open_level_scene(&mut self) {
+        self.pending_seek = self.simulation.as_ref().map(|s| s.state.elapsed);
+        self.screen(Screen::Loading);
+    }
     pub fn add_attempt(&mut self) {
+        if let Some(sim) = &self.simulation {
+            self.spawn_origin = sim.state.player.position;
+        }
         if self.testing {
             return;
         }

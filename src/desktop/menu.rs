@@ -827,7 +827,6 @@ pub(super) fn build(commands: &mut Commands, game: &Game, art: &MenuArt) {
                 );
             }
         }
-        Screen::Loading => centered_text(commands, root, "LOADING…", 42., 40., Color::WHITE),
         _ => {}
     }
     if !game.status.is_empty() {

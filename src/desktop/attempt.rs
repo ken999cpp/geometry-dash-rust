@@ -9,6 +9,7 @@ const RESTART_FADE: f64 = constants::RESTART_FADE_TIME;
 pub(super) enum Phase {
     #[default]
     Playing,
+    Entering,
     Dying,
     Restarting,
     Spawning,
@@ -18,15 +19,22 @@ pub(super) struct AttemptFlow {
     pub phase: Phase,
     pub elapsed: f64,
     entered: bool,
+    pub spawn_age: Option<f64>,
 }
 #[derive(PartialEq, Debug)]
 enum Next {
     None,
     Reset,
+    Load,
     Ready,
 }
 impl AttemptFlow {
     pub fn enter(&mut self, phase: Phase) {
+        match phase {
+            Phase::Spawning => self.spawn_age = Some(0.),
+            Phase::Playing => {}
+            _ => self.spawn_age = None,
+        }
         self.phase = phase;
         self.elapsed = 0.;
         self.entered = true;
@@ -35,17 +43,28 @@ impl AttemptFlow {
         self.phase == Phase::Playing
     }
     fn advance(&mut self, delta: f64) -> Next {
-        if self.playing() {
-            return Next::None;
-        }
         // Do not charge the frame that performed a reset/asset upload to its
         // newly visible phase. A hitch must not skip the death animation.
-        if self.entered {
+        if self.entered && !self.playing() {
             self.entered = false;
             return Next::None;
         }
-        self.elapsed += delta.clamp(0., constants::TRANSITION_MAX_FRAME_DELTA);
+        let delta = delta.clamp(0., constants::TRANSITION_MAX_FRAME_DELTA);
+        if let Some(age) = &mut self.spawn_age {
+            *age += delta;
+            if *age >= constants::SPAWN_EFFECT_TIME {
+                self.spawn_age = None;
+            }
+        }
+        if self.playing() {
+            return Next::None;
+        }
+        self.elapsed += delta;
         match self.phase {
+            Phase::Entering if self.elapsed + 1e-9 >= constants::LEVEL_ENTRY_FADE_TIME => {
+                self.enter(Phase::Playing);
+                Next::Load
+            }
             Phase::Dying if self.elapsed + 1e-9 >= crate::constants::RESPAWN_DELAY => {
                 self.enter(Phase::Spawning);
                 Next::Reset
@@ -67,6 +86,7 @@ impl AttemptFlow {
                 (self.elapsed - (constants::RESPAWN_DELAY - constants::DEATH_FADE_TIME))
                     / constants::DEATH_FADE_TIME
             }
+            Phase::Entering => self.elapsed / constants::LEVEL_ENTRY_FADE_TIME,
             Phase::Restarting => self.elapsed / RESTART_FADE,
             Phase::Spawning => 1. - self.elapsed / SPAWN_TIME,
             Phase::Playing => 0.,
@@ -77,7 +97,8 @@ impl AttemptFlow {
 }
 pub(super) fn advance(mut game: ResMut<Game>, time: Res<Time<Real>>) {
     game.block_fixed_frame = false;
-    if game.screen != Screen::Playing || game.exit_dialog.is_some() {
+    let entering = game.screen == Screen::Levels && game.attempt.phase == Phase::Entering;
+    if !(entering || game.screen == Screen::Playing) || game.exit_dialog.is_some() {
         return;
     }
     let dying = game.attempt.phase == Phase::Dying;
@@ -87,6 +108,7 @@ pub(super) fn advance(mut game: ResMut<Game>, time: Res<Time<Real>>) {
         1.
     };
     match game.attempt.advance(time.delta_secs_f64() * speed) {
+        Next::Load => game.open_level_scene(),
         Next::Reset => {
             game.reset_attempt();
             if dying && !game.profile.settings.auto_retry {
@@ -104,6 +126,30 @@ pub(super) fn advance(mut game: ResMut<Game>, time: Res<Time<Real>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn level_selection_fades_before_load_and_ripples_finish_while_running() {
+        let mut flow = AttemptFlow::default();
+        flow.enter(Phase::Entering);
+        assert_eq!(flow.advance(1.), Next::None);
+        assert_eq!(flow.fade(), 0.);
+        for _ in 0..3 {
+            assert_eq!(flow.advance(0.05), Next::None);
+        }
+        assert!(flow.fade() > 0.8);
+        assert_eq!(flow.advance(0.05), Next::Load);
+        flow.enter(Phase::Spawning);
+        assert_eq!(flow.fade(), 1.);
+        flow.advance(1.);
+        for _ in 0..6 {
+            flow.advance(0.05);
+        }
+        assert!(flow.playing());
+        assert!((flow.spawn_age.unwrap() - SPAWN_TIME).abs() < 1e-8);
+        for _ in 0..7 {
+            flow.advance(0.05);
+        }
+        assert!(flow.spawn_age.is_none());
+    }
     #[test]
     fn death_and_reveal_cannot_be_skipped_by_a_hitch() {
         let mut flow = AttemptFlow::default();

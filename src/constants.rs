@@ -100,6 +100,12 @@ pub const MENU_JUMP_PAUSE: f64 = 0.18;
 
 // Presentation timing is independent of the physics tick rate.
 pub const RESPAWN_DELAY: f64 = 1.0;
+pub const LEVEL_ENTRY_FADE_TIME: f64 = 0.20;
+pub const SPAWN_BLINK_INTERVAL: f64 = 0.10;
+pub const SPAWN_RIPPLE_TIME: f64 = 0.30;
+pub const SPAWN_RIPPLE_COUNT: usize = 4;
+pub const SPAWN_EFFECT_TIME: f64 =
+    (SPAWN_RIPPLE_COUNT - 1) as f64 * SPAWN_BLINK_INTERVAL + SPAWN_RIPPLE_TIME;
 pub const SPAWN_REVEAL_TIME: f64 = 0.30;
 pub const RESTART_FADE_TIME: f64 = 0.16;
 pub const DEATH_FADE_TIME: f64 = 0.2;

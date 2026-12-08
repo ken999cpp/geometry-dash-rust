@@ -116,6 +116,13 @@ frame deltas cannot skip these visible phases, and repeated restart input during
 death/reveal cannot bypass them. The first ready frame drains its fixed-step batch
 without moving the player, preventing catch-up motion on the new attempt.
 
+Choosing a level fades the selection screen to black over 0.20 seconds. The
+curtain stays opaque until gameplay assets are ready. At the spawn point the
+icon blinks four times over 0.40 seconds and four rings contract from 70 to 2
+native units, starting 0.10 seconds apart. Each ring lasts 0.30 seconds. The
+last rings finish while the player is moving. These timings follow the public
+[PlayerObject reconstruction](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp).
+
 The camera follows the player from the first live frame at a constant horizontal
 anchor; it no longer switches abruptly from a stationary camera to scrolling.
 There is no speed ramp. Restarts reuse static level entities and clear transient

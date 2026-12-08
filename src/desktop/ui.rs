@@ -184,6 +184,9 @@ fn rebuild(
     for e in &roots {
         commands.entity(e).despawn();
     }
+    if game.screen == Screen::Loading {
+        return;
+    }
     if matches!(
         game.screen,
         Screen::Menu | Screen::Levels | Screen::Paused | Screen::Playing
@@ -295,6 +298,9 @@ fn buttons(
         (With<Button>, Without<bevy::ui::InteractionDisabled>),
     >,
 ) {
+    if game.attempt.phase == super::attempt::Phase::Entering {
+        return;
+    }
     let mut selected = None;
     for (interaction, action, mut color, image, transform, mirrored) in &mut query {
         if let Action::FpsLimit(fps) = *action {
@@ -783,10 +789,13 @@ fn update_attempt_overlay(
     game: Res<Game>,
     mut overlays: Query<&mut BackgroundColor, With<AttemptOverlay>>,
 ) {
-    let alpha = if game.screen == Screen::Playing {
-        game.attempt.fade()
-    } else {
-        0.
+    let alpha = match game.screen {
+        Screen::Loading => 1.,
+        Screen::Levels if game.attempt.phase == super::attempt::Phase::Entering => {
+            game.attempt.fade()
+        }
+        Screen::Playing => game.attempt.fade(),
+        _ => 0.,
     };
     for mut color in &mut overlays {
         color.0 = Color::srgba(0., 0., 0., alpha);
@@ -1227,7 +1236,10 @@ mod tests {
             app.world_mut().resource_mut::<Game>().screen(screen);
             app.update();
             let mut query = app.world_mut().query_filtered::<Entity, With<UiRoot>>();
-            assert_eq!(query.iter(app.world()).count(), 1);
+            assert_eq!(
+                query.iter(app.world()).count(),
+                usize::from(screen != Screen::Loading)
+            );
         }
         app.world_mut().resource_mut::<Game>().edit();
         app.update();

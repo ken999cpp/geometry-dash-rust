@@ -710,7 +710,11 @@ fn animate(
                     p.mode,
                     PlayerMode::Ship | PlayerMode::Robot | PlayerMode::Spider
                 );
-            *visibility = if matches!(sim.status, Status::Dead(_)) {
+            let blink = game.attempt.spawn_age.is_some_and(|age| {
+                age < constants::SPAWN_RIPPLE_COUNT as f64 * constants::SPAWN_BLINK_INTERVAL
+                    && age % constants::SPAWN_BLINK_INTERVAL < constants::SPAWN_BLINK_INTERVAL / 2.
+            });
+            *visibility = if matches!(sim.status, Status::Dead(_)) || blink {
                 Visibility::Hidden
             } else {
                 Visibility::Visible
@@ -985,6 +989,23 @@ fn draw_helpers(game: Res<Game>, mut gizmos: Gizmos, windows: Query<&Window>) {
         Screen::Loading | Screen::Playing | Screen::Paused | Screen::Complete
     ) && let Some(sim) = &game.simulation
     {
+        if game.screen != Screen::Loading
+            && let Some(age) = game.attempt.spawn_age
+        {
+            for i in 0..constants::SPAWN_RIPPLE_COUNT {
+                let t = (age - i as f64 * constants::SPAWN_BLINK_INTERVAL)
+                    / constants::SPAWN_RIPPLE_TIME;
+                if (0. ..1.).contains(&t) {
+                    let radius = (70. - 68. * t) * constants::GD_SCALE;
+                    let alpha = (1. - (2. * t - 1.).abs()) as f32;
+                    gizmos.circle_2d(
+                        point(game.spawn_origin),
+                        radius as f32,
+                        Color::srgba(125. / 255., 1., 0., alpha),
+                    );
+                }
+            }
+        }
         let p = &sim.state.player;
         if game.attempt.phase == super::attempt::Phase::Dying {
             let t = game.attempt.elapsed as f32;
