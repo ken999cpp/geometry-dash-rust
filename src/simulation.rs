@@ -59,6 +59,12 @@ pub struct TickInput {
     pub pressed: bool,
     pub released: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BallSpin {
+    Stopped,
+    Rolling,
+    Backspin,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Player {
     pub position: Point,
@@ -68,6 +74,7 @@ pub struct Player {
     pub gravity: f64,
     pub grounded: bool,
     pub rotation: f64,
+    pub ball_spin: BallSpin,
     pub robot_hold: f64,
     /// A new press can wait for one orb until another jump consumes it.
     pub orb_armed: bool,
@@ -92,6 +99,7 @@ impl Default for Player {
             gravity: -1.,
             grounded: true,
             rotation: 0.,
+            ball_spin: BallSpin::Stopped,
             robot_hold: 0.,
             orb_armed: false,
             input_held: false,
@@ -102,6 +110,12 @@ impl Default for Player {
     }
 }
 impl Player {
+    fn set_ball_spin(&mut self, spin: BallSpin) {
+        if self.mode == PlayerMode::Ball {
+            self.ball_spin = spin;
+        }
+    }
+
     fn update_flight_rotation(&mut self) {
         if !matches!(self.mode, PlayerMode::Ship | PlayerMode::Wave) {
             return;
@@ -499,6 +513,7 @@ impl Simulation {
                     );
                     self.state.player.robot_boost_invalidated = true;
                     self.state.player.grounded = false;
+                    self.state.player.set_ball_spin(BallSpin::Backspin);
                     self.events.push(GameEvent::Orb);
                 }
                 Kind::Pad
@@ -520,6 +535,7 @@ impl Simulation {
                     );
                     self.state.player.robot_boost_invalidated = true;
                     self.state.player.grounded = false;
+                    self.state.player.set_ball_spin(BallSpin::Rolling);
                     self.events.push(GameEvent::Pad);
                 }
                 Kind::Portal(_) | Kind::Gravity(_) if !self.state.active[c.id] => self.activate(c),
@@ -529,7 +545,18 @@ impl Simulation {
                 return;
             }
         }
-        let p = &self.state.player;
+        let p = &mut self.state.player;
+        if p.mode == PlayerMode::Ball {
+            if p.grounded {
+                p.ball_spin = BallSpin::Rolling;
+            }
+            let rate = match p.ball_spin {
+                BallSpin::Stopped => 0.,
+                BallSpin::Rolling => constants::BALL_ROTATION_SPEED,
+                BallSpin::Backspin => -constants::BALL_BACKSPIN_SPEED,
+            };
+            p.rotation += p.gravity * rate * DT;
+        }
         let target = if flight {
             (self.state.floor + self.state.ceiling) / 2. - constants::GAME_CAMERA_Y
         } else {
@@ -686,6 +713,7 @@ impl Simulation {
                 if p.orb_armed && (input.held || input.pressed) && p.grounded {
                     p.orb_armed = false;
                     p.gravity = -p.gravity;
+                    p.ball_spin = BallSpin::Backspin;
                     // flipGravity halves the jump before the ball's 0.6 modifier.
                     p.velocity.y = p.gravity * JUMP * 0.3;
                     p.grounded = false;
@@ -694,7 +722,6 @@ impl Simulation {
                 if !jumped {
                     p.velocity.y += p.gravity * constants::BALL_GRAVITY * DT;
                 }
-                p.rotation += p.gravity * constants::BALL_ROTATION_SPEED * DT;
             }
             PlayerMode::Spider => {
                 p.velocity.y += p.gravity * constants::SPIDER_GRAVITY * DT;
@@ -883,6 +910,7 @@ impl Simulation {
                     self.state.player.velocity.y *= 0.5;
                 }
                 self.state.player.mode = mode;
+                self.state.player.ball_spin = BallSpin::Stopped;
                 self.state.player.last_surface = None;
                 self.state.player.robot_hold = ROBOT_HOLD;
                 self.state.player.robot_boost_invalidated = true;
@@ -901,6 +929,7 @@ impl Simulation {
             }
             Kind::Gravity(g) if self.state.player.gravity != g => {
                 self.state.player.gravity = g;
+                self.state.player.set_ball_spin(BallSpin::Backspin);
                 self.state.player.velocity.y *= 0.5;
                 self.state.player.grounded = false;
             }

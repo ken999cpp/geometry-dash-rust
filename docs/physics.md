@@ -9,9 +9,9 @@ and checks those points with a 1.5-pixel tolerance. Captures and analysis are lo
 in the ignored `dist/physics-reference/` directory.
 
 The implementation uses normal-size, 1x GD 2.2 coefficients documented in the
-[verified updateJump reconstruction](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2081/PlayerObject/updateJump.cpp),
-[speed constants](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2081/PlayerObject/updateTimeMod.cpp), and
-[velocity rounding](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2081/PlayerObject/setYVelocity.cpp).
+[verified updateJump reconstruction](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L5453),
+[speed constants](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L4030), and
+[velocity rounding](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L451).
 These are community reconstructions, not an official engine specification.
 
 Level files keep their 80-unit blocks; a native 30-unit block scales by 80/30.
@@ -44,6 +44,12 @@ use 0.6 times cube gravity. A released robot boost cannot resume during the same
 jump, and an orb/pad invalidates boost. Robot, ball and spider accept an airborne
 press held until landing, consuming it once.
 
+At normal size and 1× speed, the ball rolls at 600 degrees/s along a surface.
+Flipping gravity or using a yellow orb starts a 425 degrees/s backspin relative
+to the current gravity. Landing or hitting a yellow pad restores rolling.
+Practice checkpoints retain the spin across a restart. The rates and direction
+come from the reconstructed [ball rotation routines](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L1244-L1306).
+
 Surface contacts use the full player width, including leading/trailing edges,
 with the native 10-point ground / 6-point ship snap thresholds. Cube staircase
 landings nudge X by at most one native point to preserve the previous landing
@@ -57,10 +63,10 @@ Yellow pads apply 16 native velocity units, reduced to 9.6 for ball/spider.
 Yellow orbs apply 11.18, 10.062 for robot, and 7.826 for ball/spider. Flying-mode
 entry and exit each halve momentum and reset rotation; a gravity portal halves
 momentum only when it changes gravity. See the reconstructed
-[pad modifiers](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2091/GJBaseGameLayer/getBumpMod.cpp),
-[pad impulse](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2081/PlayerObject/propellPlayer.cpp),
-[orbs](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2081/PlayerObject/ringJump.cpp), and
-[gravity flip](https://github.com/StarryDawn72/open-source-gd-project/blob/main/versions/2.2081/PlayerObject/flipGravity.cpp).
+[pad modifiers](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2091/GJBaseGameLayer.cpp#L413),
+[pad impulse](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L3000),
+[orbs](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L6539), and
+[gravity flip](https://github.com/StarryDawn72/open-source-gd-project/blob/555be2352bfc21b3ac873b88a1fb397fe2e3eaeb/versions/2.2081/PlayerObject.cpp#L2531).
 
 Wave collision size is 10x10 native units; visual size is independent. The upward
 pointing PNG is rotated by -90 degrees before applying the movement angle and

@@ -55,7 +55,8 @@ pub const ROBOT_HOLD_GRAVITY_FACTOR: f64 = 0.;
 pub const ROBOT_ROTATION_SPEED: f64 = 0.;
 pub const ROBOT_ROTATION_LERP_SPEED: f64 = 20.;
 pub const BALL_GRAVITY: f64 = GRAVITY * 0.6;
-pub const BALL_ROTATION_SPEED: f64 = CUBE_ROTATION_SPEED;
+pub const BALL_ROTATION_SPEED: f64 = 120. / 0.2;
+pub const BALL_BACKSPIN_SPEED: f64 = 340. / 0.8;
 pub const SPIDER_GRAVITY: f64 = BALL_GRAVITY;
 
 // Player and object collision geometry. Small inner hitboxes determine lethal

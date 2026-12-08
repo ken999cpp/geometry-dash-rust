@@ -331,6 +331,10 @@ fn pads_and_yellow_orbs_use_native_impulses_in_every_mode_and_gravity() {
                     "{mode:?} {kind}"
                 );
                 assert!(sim.state.player.robot_boost_invalidated);
+                if mode == PlayerMode::Ball {
+                    let spin = if kind == "jump_pad" { 600. } else { -425. };
+                    assert!((sim.state.player.rotation - gravity * spin * DT).abs() < 1e-7);
+                }
             }
         }
     }
@@ -546,6 +550,53 @@ fn robot_hold_increases_jump_height() {
     );
     assert!(long.state.player.position.y > short.state.player.position.y + 20.);
 }
+#[test]
+fn ball_rolls_on_contact_and_keeps_backspin_until_its_next_landing() {
+    for gravity in [-1., 1.] {
+        let mut sim = Simulation::new(level()).unwrap();
+        sim.state.corridor_floor = sim.state.floor;
+        sim.practice = true;
+        let p = &mut sim.state.player;
+        p.mode = PlayerMode::Ball;
+        p.gravity = gravity;
+        p.position.y = if gravity < 0. {
+            sim.state.floor + 40.
+        } else {
+            sim.state.ceiling - 40.
+        };
+        sim.tick(TickInput::default());
+        let rolled = sim.state.player.rotation;
+        assert!((rolled - gravity * 600. * DT).abs() < 1e-7);
+
+        sim.tick(TickInput {
+            pressed: true,
+            ..Default::default()
+        });
+        let after_flip = sim.state.player.rotation;
+        assert_eq!(sim.state.player.gravity, -gravity);
+        assert!((after_flip - rolled - gravity * 425. * DT).abs() < 1e-7);
+        sim.checkpoint();
+
+        for _ in 0..240 {
+            let previous = sim.state.player.rotation;
+            sim.tick(TickInput::default());
+            let rate = if sim.state.player.grounded {
+                -600.
+            } else {
+                425.
+            };
+            assert!((sim.state.player.rotation - previous - gravity * rate * DT).abs() < 1e-7);
+            if sim.state.player.grounded {
+                break;
+            }
+        }
+        assert!(sim.state.player.grounded);
+        sim.restart(true);
+        sim.tick(TickInput::default());
+        assert!((sim.state.player.rotation - after_flip - gravity * 425. * DT).abs() < 1e-7);
+    }
+}
+
 #[test]
 fn ball_switches_gravity_once_per_press() {
     let mut s = Simulation::new(level()).unwrap();
