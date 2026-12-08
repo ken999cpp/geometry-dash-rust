@@ -1093,6 +1093,32 @@ fn pause_slider(
 }
 
 #[derive(Component)]
+pub(super) struct AttemptCaption(u32);
+
+pub(super) fn place_attempt_caption(
+    game: Res<Game>,
+    cameras: Query<&Transform, With<Camera2d>>,
+    mut captions: Query<(&ChildOf, &mut BitmapText, &mut AttemptCaption)>,
+    mut wrappers: Query<&mut UiTransform>,
+) {
+    let (Ok(camera), Ok((parent, mut label, mut caption))) =
+        (cameras.single(), captions.single_mut())
+    else {
+        return;
+    };
+    if let Ok(mut wrapper) = wrappers.get_mut(parent.parent()) {
+        // The caption is anchored in the level, so it leaves the screen with the start point.
+        let scale = crate::constants::GD_SCALE;
+        let x = (game.spawn_origin.x - camera.translation.x as f64) / scale;
+        let y = (camera.translation.y as f64 - game.spawn_origin.y) / scale - 80.;
+        wrapper.translation = Val2::new(n(x as f32), n(y as f32));
+    }
+    if caption.0 != game.attempt_number {
+        caption.0 = game.attempt_number;
+        label.value = format!("Attempt {}", caption.0);
+    }
+}
+#[derive(Component)]
 pub(super) struct HudProgress;
 #[derive(Component)]
 pub(super) struct HudFps;
@@ -1112,6 +1138,19 @@ pub(super) fn build_hud(commands: &mut Commands, game: &Game, art: &NativeArt) {
             },
         ))
         .id();
+    if !game.testing && !game.profile.settings.hide_attempts {
+        let caption = text(
+            commands,
+            root,
+            format!("Attempt {}", game.attempt_number),
+            FontKind::Big,
+            1.,
+            center(0., 160., 260., 40.),
+        );
+        commands
+            .entity(caption)
+            .insert(AttemptCaption(game.attempt_number));
+    }
     if game.profile.settings.show_percentage {
         let label = text(
             commands,

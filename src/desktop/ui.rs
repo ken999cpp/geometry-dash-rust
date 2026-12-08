@@ -136,6 +136,7 @@ impl Plugin for InterfacePlugin {
                     rebuild,
                     super::settings::scale_slices,
                     hud,
+                    super::native_menu::place_attempt_caption,
                     super::native_menu::refresh_text,
                     super::editor_ui::tooltip,
                     update_attempt_overlay,
@@ -1004,6 +1005,12 @@ mod tests {
         click_button(&mut app, |a| {
             matches!(
                 a,
+                Action::Setting(super::super::settings::Toggle::HideAttempts)
+            )
+        });
+        click_button(&mut app, |a| {
+            matches!(
+                a,
                 Action::SettingsPage(super::super::settings::Page::Options(
                     super::super::settings::Tab::Practice
                 ))
@@ -1035,6 +1042,7 @@ mod tests {
         click_button(&mut app, |a| matches!(a, Action::CloseSettings));
         let saved = crate::storage::Profile::load(&root).unwrap();
         assert!(saved.settings.no_death_effect);
+        assert!(saved.settings.hide_attempts);
         assert!(saved.settings.hide_checkpoint_buttons);
         assert_eq!(saved.settings.level_music_volume, 95);
         let game = app.world().resource::<Game>();
@@ -1059,12 +1067,18 @@ mod tests {
             .filter(|a| matches!(a, Action::AddCheckpoint | Action::RemoveCheckpoint))
             .count();
         assert_eq!(checkpoint_buttons, 0);
+        let mut captions = app
+            .world_mut()
+            .query::<&super::super::native_menu::AttemptCaption>();
+        assert_eq!(captions.iter(app.world()).count(), 0);
         {
             let mut game = app.world_mut().resource_mut::<Game>();
             game.profile.settings.hide_checkpoint_buttons = false;
+            game.profile.settings.hide_attempts = false;
             game.ui_dirty = true;
         }
         app.update();
+        assert_eq!(captions.iter(app.world()).count(), 1);
         click_button(&mut app, |a| matches!(a, Action::AddCheckpoint));
         assert_eq!(
             app.world()

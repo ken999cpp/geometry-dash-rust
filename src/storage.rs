@@ -48,6 +48,7 @@ pub const FPS_LIMITS: [u32; 4] = [60, 120, 144, 240];
 #[serde(default)]
 pub struct Settings {
     pub no_death_effect: bool,
+    pub hide_attempts: bool,
     pub hide_checkpoint_buttons: bool,
     pub menu_music_volume: u8,
     pub level_music_volume: u8,
@@ -74,6 +75,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             no_death_effect: false,
+            hide_attempts: false,
             hide_checkpoint_buttons: false,
             menu_music_volume: 100,
             level_music_volume: 100,

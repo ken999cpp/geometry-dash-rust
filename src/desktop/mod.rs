@@ -101,6 +101,7 @@ pub struct Game {
     suppress_action_until_release: bool,
     attempt: attempt::AttemptFlow,
     spawn_origin: crate::geometry::Point,
+    attempt_number: u32,
     block_fixed_frame: bool,
     clear_trail: bool,
     menu_panel: Option<&'static str>,
@@ -145,6 +146,7 @@ impl Game {
             suppress_action_until_release: false,
             attempt: Default::default(),
             spawn_origin: Default::default(),
+            attempt_number: 0,
             block_fixed_frame: false,
             clear_trail: false,
             menu_panel: None,
@@ -400,6 +402,7 @@ impl Game {
                 self.testing = testing;
                 self.simulation = Some(sim);
                 self.sfx = Some("playSound");
+                self.attempt_number = 0;
                 if self.screen == Screen::Levels && !testing {
                     self.attempt.enter(attempt::Phase::Entering);
                 } else {
@@ -420,6 +423,7 @@ impl Game {
     pub fn add_attempt(&mut self) {
         if let Some(sim) = &self.simulation {
             self.spawn_origin = sim.state.player.position;
+            self.attempt_number = self.attempt_number.saturating_add(1);
         }
         if self.testing {
             return;
@@ -1098,6 +1102,12 @@ mod tests {
             40.
         );
         assert_eq!(game.pending_seek, Some(0.));
+        assert_eq!(game.attempt_number, 1);
+        game.reset_attempt();
+        assert_eq!(game.attempt_number, 2);
+        game.start(false);
+        assert_eq!(game.attempt_number, 1);
+        assert_eq!(game.profile.levels["Start position test"].attempts, 3);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

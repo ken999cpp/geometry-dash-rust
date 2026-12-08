@@ -66,9 +66,10 @@ for their meaning and the remaining C++ algorithm differences. Running speed is
 The cube's fresh-press jump was compared with a captured Steam Stereo Madness
 trajectory; the projected sample error is below 1.5 pixels. See the scope and
 remaining compatibility differences in [physics notes](docs/physics.md).
-Death stops level music immediately, shows the
-death effect for one second, and fades into a stationary 0.30-second spawn reveal
-before movement resumes. Backgrounds and ground patterns scroll in both
+Choosing a level fades the menu to black and reveals the player with four
+contracting rings. At a collision the icon bursts into coloured fragments and
+level music stops. The next attempt starts after a one-second wait and a
+0.30-second spawn reveal. Backgrounds and ground patterns scroll in both
 menus and gameplay, with the ground rendered above the background. The menu cube
 uses the gameplay jump impulse, gravity and running speed.
 
@@ -79,7 +80,8 @@ Quit Game and editor Exit use the native silver frame and bitmap fonts. Typed
 path/value dialogs use bundled Liberation Sans, licensed in `assets/fonts/`.
 
 Game settings are saved automatically. No Death Effect hides death particles
-while retaining the restart delay. Hide Checkpoint Buttons hides the practice
+while retaining the restart delay. Hide attempts controls the numbered caption
+at the spawn point. Hide Checkpoint Buttons hides the practice
 HUD controls; Z/X and checkpoint markers remain available. Music and SFX sliders use the original artwork. The Audio tab controls menu,
 level and SFX volume independently, including mute at 0%.
 FPS options are 60, 120, 144 and 240, capped by the current monitor's refresh rate.

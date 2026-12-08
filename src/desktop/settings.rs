@@ -43,6 +43,7 @@ pub(super) enum Tab {
 pub(super) enum Toggle {
     Cursor,
     FlipPause,
+    HideAttempts,
     Fps,
     Percentage,
     Progress,
@@ -64,6 +65,7 @@ impl Toggle {
         let v = match self {
             Self::Cursor => &mut s.show_cursor,
             Self::FlipPause => &mut s.flip_pause_button,
+            Self::HideAttempts => &mut s.hide_attempts,
             Self::Fps => &mut s.show_fps,
             Self::Percentage => &mut s.show_percentage,
             Self::Progress => &mut s.show_progress_bar,
@@ -714,7 +716,13 @@ pub(super) fn build(commands: &mut Commands, game: &Game, art: &NativeArt) {
                             4,
                         ),
                         ("Default mini icon", None, false, -160., 5),
-                        ("Hide attempts", None, true, 32., 0),
+                        (
+                            "Hide attempts",
+                            Some(Action::Setting(Toggle::HideAttempts)),
+                            s.hide_attempts,
+                            32.,
+                            0,
+                        ),
                         ("Disable portal guide", None, false, 32., 1),
                         ("Disable orb scale", None, false, 32., 2),
                         ("Disable shake", None, false, 32., 3),
@@ -1007,6 +1015,7 @@ pub(super) fn build(commands: &mut Commands, game: &Game, art: &NativeArt) {
                 "Progress bar" => &["Show a progress bar at the top"],
                 "Show time" => &["Show elapsed level time"],
                 "Show cursor in-game" => &["Keep the cursor visible while playing"],
+                "Hide attempts" => &["Hide the attempt number at spawn"],
                 "Flip pause button" => &["Place pause on the left side"],
                 "No death effect" | "Death effect" => &["Control the death particles"],
                 "Hide practice buttons" => &["Hide checkpoint buttons", "Z and X remain available"],
