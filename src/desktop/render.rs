@@ -37,6 +37,7 @@ struct TriggerArt {
 }
 
 mod effects;
+mod glow;
 pub(super) mod particles;
 
 pub struct PresentationPlugin;
@@ -78,24 +79,27 @@ struct WaveTrailVisual;
 
 impl Plugin for PresentationPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (setup, effects::setup, particles::setup))
-            .add_systems(
-                Update,
-                (
-                    rebuild,
-                    finish_loading,
-                    animate,
-                    update_wave_trail,
-                    update_ship_rider,
-                    sync_checkpoints,
-                    animate_menu,
-                    draw_helpers,
-                    effects::animate,
-                    particles::animate,
-                )
-                    .chain()
-                    .in_set(super::FrameSet::World),
-            );
+        app.add_systems(
+            Startup,
+            (setup, effects::setup, particles::setup, glow::setup),
+        )
+        .add_systems(
+            Update,
+            (
+                rebuild,
+                finish_loading,
+                animate,
+                update_wave_trail,
+                update_ship_rider,
+                sync_checkpoints,
+                animate_menu,
+                draw_helpers,
+                effects::animate,
+                particles::animate,
+            )
+                .chain()
+                .in_set(super::FrameSet::World),
+        );
     }
 }
 #[derive(Resource)]
@@ -207,6 +211,7 @@ fn rebuild(
     mut game: ResMut<Game>,
     server: Res<AssetServer>,
     trigger_art: Res<TriggerArt>,
+    glow_art: Res<glow::GlowArt>,
     visuals: Query<Entity, With<LevelVisual>>,
 ) {
     if !game.scene_dirty {
@@ -459,23 +464,17 @@ fn rebuild(
         if object.kind == "trigger" {
             sprite.color = Color::srgba(1., 0.5, 0.1, 0.7);
         }
-        commands.spawn((
-            LevelVisual,
-            sprite,
-            Transform {
-                translation: Vec3::new(
-                    center.x as f32,
-                    center.y as f32,
-                    if object.kind.ends_with("portal") {
-                        0.
-                    } else {
-                        depth::OBJECT
-                    },
-                ),
-                rotation: Quat::from_rotation_z((-object.rotation as f32).to_radians()),
-                ..default()
-            },
-        ));
+        let transform = Transform {
+            translation: point(center).extend(if object.kind.ends_with("portal") {
+                0.
+            } else {
+                depth::OBJECT
+            }),
+            rotation: Quat::from_rotation_z((-object.rotation as f32).to_radians()),
+            ..default()
+        };
+        glow_art.spawn(&mut commands, &object.kind, &sprite, transform);
+        commands.spawn((LevelVisual, sprite, transform));
         if let Some(path) = path.filter(|p| p.ends_with("Portalback.png")) {
             commands.spawn((
                 LevelVisual,
@@ -529,7 +528,7 @@ fn rebuild(
 fn finish_loading(
     mut game: ResMut<Game>,
     server: Res<AssetServer>,
-    sprites: Query<&Sprite>,
+    sprites: Query<&Sprite, Without<glow::ObstacleGlow>>,
     audio: Query<&AudioPlayer>,
     images: Res<PlayerImages>,
     animations: Res<ModeAnimations>,
@@ -544,6 +543,7 @@ fn finish_loading(
         .unwrap_or("");
     let music_handle =
         (!music.is_empty()).then(|| server.load::<AudioSource>(super::audio::audio_path(music)));
+    // The glow masks are generated in memory and have no AssetServer load state.
     let ids = sprites
         .iter()
         .filter(|s| s.image != Handle::default())
