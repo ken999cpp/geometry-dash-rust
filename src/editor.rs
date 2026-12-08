@@ -1,6 +1,6 @@
 use crate::{
     geometry::Point,
-    level::{GRID, Level, LevelObject},
+    level::{GRID, GROUND, Level, LevelObject},
 };
 use std::{collections::VecDeque, path::PathBuf};
 
@@ -53,6 +53,7 @@ pub struct Editor {
     pub files_open: bool,
     pub pause_open: bool,
     pub view_only: bool,
+    pub timeline_open: bool,
     pub swipe: bool,
     pub rotate_objects: bool,
     pub move_step: f64,
@@ -78,7 +79,10 @@ impl Editor {
             last_build_tool: 1,
             grid: true,
             zoom: 1.,
-            camera: Point::new(crate::constants::VIEWPORT_HEIGHT * 16. / 9. / 2., 640.),
+            camera: Point::new(
+                crate::constants::VIEWPORT_HEIGHT * 16. / 9. / 2.,
+                GROUND + 22. * crate::constants::GD_SCALE,
+            ),
             rotation: 0.,
             texture: 1,
             dirty: false,
@@ -90,6 +94,7 @@ impl Editor {
             files_open: false,
             pause_open: false,
             view_only: false,
+            timeline_open: true,
             swipe: false,
             rotate_objects: false,
             move_step: GRID,
@@ -345,26 +350,68 @@ impl Editor {
             p
         }
     }
-    pub fn select_at(&mut self, p: Point) {
-        self.selected = self
-            .level
+    fn object_at(&self, p: Point) -> Option<usize> {
+        self.level
             .objects
             .iter()
             .enumerate()
             .rev()
             .find(|(_, o)| self.object_visible(o) && o.editor_contains(p))
-            .map(|(i, _)| i);
-        self.selected_many = self.selected.into_iter().collect();
+            .map(|(i, _)| i)
+    }
+    pub fn select_at(&mut self, p: Point) {
+        self.select_at_with_modifiers(p, false);
+    }
+    pub fn select_at_with_modifiers(&mut self, p: Point, toggle: bool) {
+        let hit = self.object_at(p);
+        if toggle {
+            if let Some(hit) = hit {
+                let mut selection = self.selection();
+                if let Some(index) = selection.iter().position(|&i| i == hit) {
+                    selection.remove(index);
+                    self.selected = selection.last().copied();
+                } else {
+                    selection.push(hit);
+                    self.selected = Some(hit);
+                }
+                self.selected_many = selection;
+            }
+        } else if let Some(hit) = hit.filter(|hit| self.selection().contains(hit)) {
+            self.selected = Some(hit);
+        } else {
+            self.selected = hit;
+            self.selected_many = hit.into_iter().collect();
+        }
         if let Some(i) = self.selected {
             self.rotation = self.level.objects[i].rotation;
         }
     }
+    pub fn select_visible(&mut self) {
+        self.set_mode(EditorMode::Edit);
+        self.selected_many = self
+            .level
+            .objects
+            .iter()
+            .enumerate()
+            .filter(|(_, object)| self.object_visible(object))
+            .map(|(i, _)| i)
+            .collect();
+        self.selected = self.selected_many.last().copied();
+    }
     pub fn place(&mut self, p: Point) {
+        self.place_during_stroke(p, None, true);
+    }
+    pub fn place_during_stroke(&mut self, p: Point, anchor_x: Option<f64>, remember: bool) {
         if self.tool == 0 {
             self.select_at(p);
             return;
         }
-        self.remember();
+        if remember {
+            self.remember();
+        } else {
+            self.revision += 1;
+            self.dirty = true;
+        }
         let p = self.snap(p);
         let tool = TOOLS[self.tool];
         let mut object = LevelObject::new(
@@ -397,6 +444,9 @@ impl Editor {
             object.trigger_params.insert("duration".into(), 0.into());
             object.trigger_params.insert("alpha".into(), 1.into());
         }
+        if let Some(x) = anchor_x {
+            object.x = x - object.size().x / 2.;
+        }
         self.level.objects.push(object);
         self.selected = Some(self.level.objects.len() - 1);
         self.selected_many = self.selected.into_iter().collect();
@@ -427,11 +477,19 @@ impl Editor {
         self.level.objects[id].extra.insert(key.into(), next.into());
     }
     pub fn delete(&mut self) {
+        self.delete_during_stroke(true);
+    }
+    pub fn delete_during_stroke(&mut self, remember: bool) {
         let mut ids = self.selection();
         if ids.is_empty() {
             return;
         }
-        self.remember();
+        if remember {
+            self.remember();
+        } else {
+            self.revision += 1;
+            self.dirty = true;
+        }
         ids.sort_unstable();
         ids.dedup();
         for i in ids.into_iter().rev() {
@@ -494,6 +552,50 @@ impl Editor {
         self.level.objects.extend(copies);
         self.selected_many = (first..self.level.objects.len()).collect();
         self.selected = self.selected_many.last().copied();
+    }
+    pub fn align_bottom(&mut self) {
+        let objects = self
+            .selection()
+            .into_iter()
+            .filter(|&i| !self.level.objects[i].editor_marker())
+            .map(|i| (i, self.level.objects[i].rect().bounds().0.y))
+            .collect::<Vec<_>>();
+        let bottom = objects
+            .iter()
+            .map(|(_, y)| *y)
+            .fold(f64::INFINITY, f64::min);
+        if objects.iter().all(|(_, y)| (*y - bottom).abs() < 1e-8) {
+            return;
+        }
+        self.remember();
+        for (i, y) in objects {
+            self.level.objects[i].y += bottom - y;
+        }
+    }
+    pub fn distribute_horizontal(&mut self) {
+        let mut objects = self
+            .selection()
+            .into_iter()
+            .map(|i| (i, self.level.objects[i].editor_rect().center.x))
+            .collect::<Vec<_>>();
+        if objects.len() < 3 {
+            return;
+        }
+        objects.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let left = objects[0].1;
+        let step = (objects.last().unwrap().1 - left) / (objects.len() - 1) as f64;
+        let offsets = objects
+            .into_iter()
+            .enumerate()
+            .map(|(index, (id, x))| (id, left + index as f64 * step - x))
+            .collect::<Vec<_>>();
+        if offsets.iter().all(|(_, dx)| dx.abs() < 1e-8) {
+            return;
+        }
+        self.remember();
+        for (i, dx) in offsets {
+            self.level.objects[i].x += dx;
+        }
     }
     pub fn move_selected(&mut self, offset: Point, remember: bool) {
         let ids = self.selection();

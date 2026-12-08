@@ -63,3 +63,21 @@ flips also reflect local collision offsets.
 The full original object catalog, Platformer, advanced trigger dialogs, text/font
 objects, decoration and numeric object-ID filters, online sharing and editor death
 statistics are not implemented. Their visible controls remain inactive.
+
+## Music timeline
+
+The **Audio** button shows a timeline aligned with the visible part of the level.
+The blue waveform shows loudness. Amber bars mark strong attacks detected from
+bass and overall level changes in the Ogg track. They can also mark sharp
+non-percussive sounds. The track is analyzed in the background.
+
+Click the waveform to position the playhead. Press Space or **Play** to listen
+from that point as the camera follows the music. The arrow buttons jump between
+strong hits. In Build mode, Shift+click centers the new object on a nearby hit
+within 0.22 seconds and applies the usual vertical grid setting.
+
+In Edit mode, Shift+click adds or removes an object from the selection. Ctrl+A
+selects the visible layer, or all layers when **All** is enabled. **Align bottom**
+lines up the selected objects' lower edges. **Space X** distributes their centers
+between the leftmost and rightmost objects. Each arrangement and each swipe
+stroke has its own undo step. The scroll wheel zooms around the mouse pointer.

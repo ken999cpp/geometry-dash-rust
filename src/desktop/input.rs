@@ -55,6 +55,7 @@ fn capture(
     windows: Query<&Window>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
+    timeline: Option<Res<super::timeline::MusicTimeline>>,
     mut events: MessageReader<KeyboardInput>,
     time: Res<Time>,
 ) {
@@ -287,6 +288,10 @@ fn capture(
     let old_revision = editor.revision;
     let mut ui_changed = false;
     if !editor.view_only {
+        if ctrl && keys.just_pressed(KeyCode::KeyA) {
+            editor.select_visible();
+            ui_changed = true;
+        }
         if ctrl && keys.just_pressed(KeyCode::KeyC) {
             editor.copy();
             ui_changed = true;
@@ -356,15 +361,25 @@ fn capture(
         }
     }
     let in_view = window.cursor_position().is_some_and(|p| {
-        editor.view_only
-            || super::editor_ui::canvas_contains(
-                p,
-                Vec2::new(window.width(), window.height()),
-                editor.settings_open,
-            )
+        editor.view_only || {
+            let size = Vec2::new(window.width(), window.height());
+            super::editor_ui::canvas_contains(p, size, editor.settings_open)
+                && !(editor.timeline_open && super::timeline::covers_canvas(p, size))
+        }
     });
     if in_view {
-        editor.zoom = (editor.zoom * 1.2_f64.powf(scroll.delta.y as f64)).clamp(0.1, 10.);
+        if scroll.delta.y != 0.
+            && let Some(cursor) = window.cursor_position()
+        {
+            let previous = editor.zoom;
+            editor.zoom = (previous * 1.2_f64.powf(scroll.delta.y as f64)).clamp(0.1, 10.);
+            let offset = Point::new(
+                f64::from(cursor.x - window.width() / 2.),
+                f64::from(window.height() / 2. - cursor.y),
+            );
+            let units = crate::constants::VIEWPORT_HEIGHT / f64::from(window.height());
+            editor.camera = editor.camera + offset * (units * (1. / previous - 1. / editor.zoom));
+        }
         if mouse.pressed(MouseButton::Middle) || mouse.pressed(MouseButton::Right) {
             let units = crate::constants::VIEWPORT_HEIGHT / window.height() as f64 / editor.zoom;
             editor.camera.x -= motion.delta.x as f64 * units;
@@ -379,16 +394,23 @@ fn capture(
                 );
             if !editor.view_only && mouse.just_pressed(MouseButton::Left) {
                 match editor.mode {
-                    EditorMode::Build => editor.place(world),
-                    EditorMode::Edit => editor.select_at(world),
+                    EditorMode::Build => {
+                        let beat = timeline
+                            .as_ref()
+                            .filter(|_| shift && editor.timeline_open)
+                            .and_then(|timeline| timeline.snap_x(world.x));
+                        editor.place_during_stroke(world, beat, true);
+                    }
+                    EditorMode::Edit => editor.select_at_with_modifiers(world, shift),
                     EditorMode::Delete => {
                         editor.select_delete_at(world);
                         editor.delete();
                     }
                 }
                 let rev = editor.revision;
-                game.dragging = Some(world);
-                game.drag_changed = false;
+                let start_drag = !(editor.mode == EditorMode::Edit && shift);
+                game.dragging = start_drag.then_some(world);
+                game.drag_changed = old_revision != rev;
                 game.scene_dirty |= old_revision != rev;
                 game.ui_dirty = true;
             } else if !editor.view_only && mouse.pressed(MouseButton::Left) {
@@ -398,8 +420,9 @@ fn capture(
                     let editor = game.editor.as_mut().unwrap();
                     if editor.mode == EditorMode::Build && editor.swipe {
                         if editor.snap(world) != editor.snap(previous) {
-                            editor.place(world);
+                            editor.place_during_stroke(world, None, remember);
                             game.dragging = Some(world);
+                            game.drag_changed = true;
                             game.scene_dirty = true;
                             game.ui_dirty = true;
                         }
@@ -409,7 +432,8 @@ fn capture(
                     } else if editor.mode == EditorMode::Delete && editor.swipe {
                         editor.select_delete_at(world);
                         if editor.selected.is_some() {
-                            editor.delete();
+                            editor.delete_during_stroke(remember);
+                            game.drag_changed = true;
                             game.scene_dirty = true;
                             game.ui_dirty = true;
                         }

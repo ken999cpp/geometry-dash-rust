@@ -7,6 +7,7 @@ mod menu;
 mod native_menu;
 mod render;
 mod settings;
+mod timeline;
 mod ui;
 mod wave;
 
@@ -908,6 +909,7 @@ pub fn run() {
             input::InputPlugin,
             render::PresentationPlugin,
             ui::InterfacePlugin,
+            timeline::TimelinePlugin,
             audio::GameAudioPlugin,
         ))
         .add_systems(FixedUpdate, step)

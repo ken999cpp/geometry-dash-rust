@@ -43,10 +43,12 @@ fn sync_audio(
     mut commands: Commands,
     mut game: ResMut<Game>,
     mut state: ResMut<AudioState>,
+    timeline: Option<Res<super::timeline::MusicTimeline>>,
     server: Res<AssetServer>,
     mut music: Query<(Entity, Option<&mut AudioSink>, &mut PlaybackSettings), With<Music>>,
 ) {
-    let paused = music_paused(&game);
+    let paused = music_paused(&game)
+        || (game.screen == Screen::Editor && timeline.is_some_and(|t| t.previewing()));
     let speed = if game.testing {
         game.editor.as_ref().map_or(1., |e| e.test_speed as f32)
     } else {

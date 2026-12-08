@@ -9,7 +9,7 @@ pub struct InterfacePlugin;
 #[derive(Component)]
 pub(super) struct UiRoot;
 #[derive(Resource, Default)]
-struct DialogFont(Handle<Font>);
+pub(super) struct DialogFont(Handle<Font>);
 
 fn load_dialog_font(mut commands: Commands, server: Res<AssetServer>) {
     commands.insert_resource(DialogFont(server.load("fonts/LiberationSans-Regular.ttf")));
@@ -52,6 +52,9 @@ pub(super) enum Action {
     LevelColor(bool),
     EditorPause,
     EditorView,
+    EditorTimeline,
+    EditorAlignBottom,
+    EditorSpaceHorizontal,
     EditorSwipe,
     EditorRotateObjects,
     EditorCopy,
@@ -169,7 +172,7 @@ fn panel(commands: &mut Commands, node: Node) -> Entity {
         ))
         .id()
 }
-fn rebuild(
+pub(super) fn rebuild(
     mut commands: Commands,
     mut game: ResMut<Game>,
     roots: Query<Entity, With<UiRoot>>,
@@ -644,6 +647,9 @@ fn buttons(
                     Action::StartMode => editor.cycle_start_setting(false),
                     Action::StartGravity => editor.cycle_start_setting(true),
                     Action::EditorView => editor.view_only = !editor.view_only,
+                    Action::EditorTimeline => editor.timeline_open = !editor.timeline_open,
+                    Action::EditorAlignBottom => editor.align_bottom(),
+                    Action::EditorSpaceHorizontal => editor.distribute_horizontal(),
                     Action::EditorSwipe => editor.swipe = !editor.swipe,
                     Action::EditorRotateObjects => editor.rotate_objects = !editor.rotate_objects,
                     Action::EditorCopy => editor.copy(),

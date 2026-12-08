@@ -1425,3 +1425,43 @@ fn editor_bulk_delete_respects_layer_and_filter_and_undo_restores_every_object()
     editor.undo();
     assert_eq!(editor.level, original);
 }
+
+#[test]
+fn editor_preserves_multi_selection_and_batches_stroke_undo() {
+    let mut editor = Editor::new(Level::empty("Batch"), None);
+    editor.place(Point::new(0., 0.));
+    editor.place_during_stroke(Point::new(80., 0.), None, false);
+    editor.place_during_stroke(Point::new(160., 0.), None, false);
+    editor.undo();
+    assert!(editor.level.objects.is_empty());
+    editor.redo();
+    assert_eq!(editor.level.objects.len(), 3);
+    editor.select_at(Point::new(40., 40.));
+    editor.select_at_with_modifiers(Point::new(120., 40.), true);
+    editor.select_at(Point::new(40., 40.));
+    assert_eq!(editor.selection(), vec![0, 1]);
+    editor.select_at_with_modifiers(Point::new(120., 40.), true);
+    assert_eq!(editor.selection(), vec![0]);
+    editor.select_visible();
+    assert_eq!(editor.selection(), vec![0, 1, 2]);
+}
+
+#[test]
+fn editor_alignment_and_beat_placement_preserve_the_intended_axes() {
+    let mut editor = Editor::new(Level::empty("Arrange"), None);
+    editor.place(Point::new(0., 0.));
+    editor.place(Point::new(80., 80.));
+    editor.place_during_stroke(Point::new(236., 160.), Some(277.5), true);
+    assert_eq!(editor.level.objects[2].rect().center.x, 277.5);
+    assert_eq!(editor.level.objects[2].y, 160.);
+    editor.select_visible();
+    editor.align_bottom();
+    editor.distribute_horizontal();
+    assert_eq!(
+        editor.level.objects.iter().map(|o| o.y).collect::<Vec<_>>(),
+        vec![0.; 3]
+    );
+    assert_eq!(editor.level.objects[1].rect().center.x, (40. + 277.5) / 2.);
+    editor.undo();
+    assert_eq!(editor.level.objects[1].x, 80.);
+}

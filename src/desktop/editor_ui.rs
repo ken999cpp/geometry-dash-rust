@@ -438,6 +438,7 @@ pub(super) fn build(commands: &mut Commands, game: &Game, objects: &EditorArt, a
             );
         }
     }
+    super::timeline::build_toggle(commands, root, editor);
     let selected = editor.selected.is_some();
     for (name, action, col, row, enabled, description) in [
         (
@@ -995,6 +996,57 @@ fn build_palette(
 }
 fn build_transform_tools(commands: &mut Commands, root: Entity, art: &NativeArt, editor: &Editor) {
     let selected = editor.selected.is_some();
+    let selection_count = editor.selection().len();
+    for (x, label, action, enabled, description) in [
+        (
+            -33.,
+            "Align bottom",
+            Action::EditorAlignBottom,
+            selection_count >= 2,
+            "Align bottom edges",
+        ),
+        (
+            33.,
+            "Space X",
+            Action::EditorSpaceHorizontal,
+            selection_count >= 3,
+            "Distribute horizontal centers",
+        ),
+    ] {
+        let button = add(
+            commands,
+            root,
+            (
+                Button,
+                action,
+                BackgroundColor(if enabled {
+                    Color::srgb_u8(41, 63, 93)
+                } else {
+                    Color::srgb_u8(28, 37, 53)
+                }),
+                Node {
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    border_radius: BorderRadius::all(n(3.)),
+                    ..bottom_center(x, 100., 62., 15.)
+                },
+            ),
+        );
+        add(
+            commands,
+            button,
+            (
+                Text::new(label),
+                TextFont {
+                    font_size: FontSize::Vh(2.5),
+                    ..default()
+                },
+                TextColor(Color::srgb_u8(214, 226, 239)),
+                bevy::ui::FocusPolicy::Pass,
+            ),
+        );
+        tip(commands, button, description, enabled);
+    }
     let grid = crate::level::GRID;
     for (i, step) in [
         grid * 5.,
